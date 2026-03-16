@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Easter Games – Puzzle Hunt</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #fdf6ec;
+      --card: #ffffff;
+      --primary: #7c3aed;
+      --primary-light: #a78bfa;
+      --accent: #f59e0b;
+      --green: #10b981;
+      --red: #ef4444;
+      --text: #1e1b4b;
+      --text-light: #6b7280;
+      --border: #e5e7eb;
+      --radius: 16px;
+      --shadow: 0 4px 24px rgba(0,0,0,0.08);
+    }
+
+    body {
+      font-family: 'Fredoka', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .screen { display: none; flex-direction: column; align-items: center; padding: 24px 16px; flex: 1; }
+    .screen.active { display: flex; }
+
+    h1 { font-size: 2rem; font-weight: 700; text-align: center; }
+    h2 { font-size: 1.4rem; font-weight: 600; }
+    h3 { font-size: 1.1rem; font-weight: 600; }
+
+    .egg-icon { font-size: 3.5rem; margin-bottom: 8px; }
+
+    .card {
+      background: var(--card);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 24px;
+      width: 100%;
+      max-width: 480px;
+      margin-top: 16px;
+    }
+
+    input[type="text"], input[type="tel"] {
+      width: 100%;
+      padding: 14px 16px;
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      font-family: inherit;
+      font-size: 1rem;
+      outline: none;
+      transition: border-color .2s;
+    }
+    input:focus { border-color: var(--primary); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 14px 24px;
+      border: none;
+      border-radius: 12px;
+      font-family: inherit;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform .15s, opacity .2s;
+      width: 100%;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { opacity: .9; }
+    .btn-accent { background: var(--accent); color: #fff; }
+    .btn-outline { background: transparent; border: 2px solid var(--primary); color: var(--primary); }
+    .btn-sm { padding: 10px 16px; font-size: .9rem; }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+
+    .error-msg { color: var(--red); font-size: .9rem; margin-top: 8px; text-align: center; }
+    .success-msg { color: var(--green); font-size: .9rem; margin-top: 8px; text-align: center; }
+    .spacer { height: 12px; }
+    .spacer-lg { height: 20px; }
+
+    .team-list { list-style: none; max-height: 240px; overflow-y: auto; }
+    .team-list li {
+      padding: 12px 16px;
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      margin-bottom: 8px;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: border-color .2s, background .2s;
+    }
+    .team-list li:hover { border-color: var(--primary-light); background: #f5f3ff; }
+    .team-list li.selected { border-color: var(--primary); background: #ede9fe; }
+    .team-list li.full { opacity: .5; cursor: not-allowed; }
+    .member-badge {
+      background: var(--primary-light);
+      color: #fff;
+      font-size: .75rem;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 20px;
+    }
+
+    /* Game screen */
+    .game-header {
+      width: 100%;
+      max-width: 600px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .game-header .team-name { font-size: 1.3rem; font-weight: 700; color: var(--primary); }
+
+    .tab-bar {
+      display: flex;
+      gap: 0;
+      margin-top: 16px;
+      width: 100%;
+      max-width: 600px;
+      background: var(--card);
+      border-radius: 14px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .tab-bar button {
+      flex: 1;
+      padding: 12px 8px;
+      border: none;
+      background: transparent;
+      font-family: inherit;
+      font-size: .9rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: var(--text-light);
+      transition: background .2s, color .2s;
+    }
+    .tab-bar button.active { background: var(--primary); color: #fff; }
+
+    .tab-content { width: 100%; max-width: 600px; margin-top: 16px; }
+
+    .puzzle-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+      gap: 12px;
+    }
+    .puzzle-card {
+      background: var(--card);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 20px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: transform .15s, border .2s;
+      border: 2px solid transparent;
+      position: relative;
+    }
+    .puzzle-card:hover { transform: translateY(-2px); }
+    .puzzle-card.solved { border-color: var(--green); }
+    .puzzle-card.unavailable { opacity: .4; cursor: not-allowed; }
+    .puzzle-card .puzzle-number { font-size: 2rem; font-weight: 700; color: var(--primary); }
+    .puzzle-card .puzzle-status {
+      font-size: .75rem;
+      font-weight: 600;
+      margin-top: 6px;
+      padding: 3px 10px;
+      border-radius: 20px;
+      display: inline-block;
+    }
+    .puzzle-card .puzzle-status.s-solved { background: #d1fae5; color: #065f46; }
+    .puzzle-card .puzzle-status.s-available { background: #ede9fe; color: #5b21b6; }
+    .puzzle-card .puzzle-status.s-locked { background: #f3f4f6; color: #9ca3af; }
+
+    /* Puzzle detail modal */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.5);
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal {
+      background: var(--card);
+      border-radius: var(--radius);
+      box-shadow: 0 12px 48px rgba(0,0,0,0.2);
+      padding: 28px 24px;
+      width: 100%;
+      max-width: 500px;
+      max-height: 85dvh;
+      overflow-y: auto;
+      position: relative;
+    }
+    .modal-close {
+      position: absolute;
+      top: 12px;
+      right: 16px;
+      border: none;
+      background: none;
+      font-size: 1.6rem;
+      cursor: pointer;
+      color: var(--text-light);
+    }
+
+    .video-container {
+      position: relative;
+      padding-bottom: 56.25%;
+      border-radius: 12px;
+      overflow: hidden;
+      margin-top: 12px;
+    }
+    .video-container iframe, .video-container video {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      border: none;
+    }
+
+    .submission-history { margin-top: 16px; }
+    .sub-item {
+      padding: 10px 14px;
+      border-radius: 10px;
+      margin-bottom: 8px;
+      font-size: .9rem;
+    }
+    .sub-item.pending { background: #fef3c7; }
+    .sub-item.correct { background: #d1fae5; }
+    .sub-item.incorrect { background: #fee2e2; }
+    .sub-item .sub-answer { font-weight: 600; }
+    .sub-item .sub-reply { font-style: italic; color: var(--text-light); margin-top: 4px; }
+
+    /* Leaderboard */
+    .lb-table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--card);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+    .lb-table th, .lb-table td {
+      padding: 14px 16px;
+      text-align: left;
+    }
+    .lb-table th {
+      background: var(--primary);
+      color: #fff;
+      font-weight: 600;
+      font-size: .9rem;
+    }
+    .lb-table tr:nth-child(even) { background: #f9fafb; }
+    .lb-table .rank { font-weight: 700; color: var(--accent); width: 50px; }
+    .lb-table .score { font-weight: 700; color: var(--primary); text-align: center; width: 80px; }
+
+    .members-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+    .member-chip {
+      background: #ede9fe;
+      color: var(--primary);
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: .85rem;
+      font-weight: 500;
+    }
+
+    .leave-btn {
+      background: none;
+      border: none;
+      color: var(--text-light);
+      font-family: inherit;
+      font-size: .8rem;
+      cursor: pointer;
+      text-decoration: underline;
+      margin-top: 8px;
+    }
+
+    .hint-card {
+      background: var(--card);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 16px;
+      margin-bottom: 10px;
+      border-left: 4px solid var(--primary-light);
+    }
+    .hint-card.replied { border-left-color: var(--green); }
+    .hint-card .hint-status {
+      font-size: .75rem;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 20px;
+      display: inline-block;
+    }
+    .hint-card .hint-status.s-pending { background: #fef3c7; color: #92400e; }
+    .hint-card .hint-status.s-replied { background: #d1fae5; color: #065f46; }
+    .hint-card .hint-reply {
+      margin-top: 10px;
+      padding: 10px 14px;
+      background: #f0fdf4;
+      border-radius: 10px;
+      font-weight: 500;
+    }
+
+    .broadcast-bar {
+      width: 100%;
+      max-width: 600px;
+      margin-top: 12px;
+    }
+    .broadcast-msg {
+      background: linear-gradient(135deg, #fef3c7, #fde68a);
+      border-left: 4px solid var(--accent);
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin-bottom: 8px;
+      font-size: .9rem;
+      animation: slideIn .3s ease-out;
+    }
+    .broadcast-msg .bc-time {
+      font-size: .75rem;
+      color: var(--text-light);
+      margin-top: 4px;
+    }
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(-8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @media (max-width: 400px) {
+      h1 { font-size: 1.6rem; }
+      .puzzle-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Screen 1: Entry Code -->
+<div class="screen active" id="screen-code">
+  <div class="egg-icon">🥚</div>
+  <h1>Easter Games</h1>
+  <p style="color:var(--text-light); text-align:center; margin-top:4px;">Enter the secret code to begin</p>
+  <div class="card">
+    <input type="text" id="entry-code" placeholder="Enter code..." autocomplete="off">
+    <div class="spacer"></div>
+    <button class="btn btn-primary" id="btn-enter">Enter the Hunt</button>
+    <div id="code-error" class="error-msg" style="display:none;"></div>
+  </div>
+</div>
+
+<!-- Screen 2: Registration -->
+<div class="screen" id="screen-register">
+  <div class="egg-icon">🐣</div>
+  <h1>Join the Hunt</h1>
+  <div class="card">
+    <input type="text" id="player-name" placeholder="Your name" autocomplete="name">
+    <div class="spacer"></div>
+    <input type="tel" id="player-phone" placeholder="Phone number" autocomplete="tel">
+    <div class="spacer-lg"></div>
+
+    <h3>Join an Existing Team</h3>
+    <div class="spacer"></div>
+    <ul class="team-list" id="team-list"></ul>
+    <p id="no-teams" style="color:var(--text-light); font-size:.9rem; text-align:center; display:none;">No teams yet — be the first!</p>
+    <div class="spacer-lg"></div>
+
+    <h3>Or Create a New Team</h3>
+    <div class="spacer"></div>
+    <input type="text" id="new-team-name" placeholder="New team name" autocomplete="off">
+    <div class="spacer-lg"></div>
+
+    <button class="btn btn-primary" id="btn-join">Let's Go!</button>
+    <div id="join-error" class="error-msg" style="display:none;"></div>
+  </div>
+</div>
+
+<!-- Screen 3: Game -->
+<div class="screen" id="screen-game">
+  <div class="game-header">
+    <div>
+      <span class="team-name" id="game-team-name"></span>
+      <div class="members-list" id="game-members"></div>
+    </div>
+    <button class="leave-btn" id="btn-leave">Leave game</button>
+  </div>
+
+  <div class="broadcast-bar" id="broadcast-bar"></div>
+
+  <div class="tab-bar">
+    <button class="active" data-tab="puzzles">Puzzles</button>
+    <button data-tab="submissions">Submissions</button>
+    <button data-tab="hints">Hints</button>
+    <button data-tab="leaderboard">Leaderboard</button>
+  </div>
+
+  <div class="tab-content" id="tab-puzzles">
+    <div class="puzzle-grid" id="puzzle-grid"></div>
+  </div>
+  <div class="tab-content" id="tab-submissions" style="display:none;">
+    <div id="my-submissions"></div>
+  </div>
+  <div class="tab-content" id="tab-hints" style="display:none;">
+    <div class="card" style="max-width:100%;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <h3>Request a Hint</h3>
+        <span id="hints-remaining" style="font-size:.85rem;font-weight:600;color:var(--primary);"></span>
+      </div>
+      <p style="color:var(--text-light);font-size:.85rem;margin:10px 0;">
+        Your team has <strong>3 hints</strong> total for the entire game — use them wisely!
+        Please include the puzzle number you'd like a hint for and describe what you've tried so far or where you're stuck.
+      </p>
+      <textarea id="hint-message" style="width:100%;padding:12px 14px;border:2px solid var(--border);border-radius:12px;font-family:inherit;font-size:.95rem;min-height:80px;resize:vertical;outline:none;" placeholder="e.g. Puzzle 3 — We think it has to do with colors but can't figure out the pattern..."></textarea>
+      <div class="spacer"></div>
+      <button class="btn btn-primary" id="btn-request-hint">Use a Hint</button>
+      <div id="hint-error" class="error-msg" style="display:none;"></div>
+      <div id="hint-success" class="success-msg" style="display:none;"></div>
+    </div>
+    <div style="margin-top:16px;" id="hint-history"></div>
+  </div>
+  <div class="tab-content" id="tab-leaderboard" style="display:none;">
+    <table class="lb-table">
+      <thead><tr><th class="rank">#</th><th>Team</th><th class="score">Points</th></tr></thead>
+      <tbody id="lb-body"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Puzzle Detail Modal -->
+<div class="modal-overlay" id="puzzle-modal">
+  <div class="modal">
+    <button class="modal-close" id="modal-close">&times;</button>
+    <h2 id="modal-title"></h2>
+    <p id="modal-desc" style="color:var(--text-light); margin-top:8px;"></p>
+    <div id="modal-video" style="display:none;"></div>
+    <div id="modal-submit-area" style="margin-top:20px;">
+      <input type="text" id="modal-answer" placeholder="Your answer...">
+      <div class="spacer"></div>
+      <button class="btn btn-accent" id="btn-submit-answer">Submit Answer</button>
+      <div id="submit-msg" class="success-msg" style="display:none;"></div>
+    </div>
+    <div class="submission-history" id="modal-history"></div>
+  </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+(function() {
+  const socket = io();
+  let state = {
+    playerId: localStorage.getItem('eg_playerId'),
+    teamId: localStorage.getItem('eg_teamId'),
+    teamName: localStorage.getItem('eg_teamName')
+  };
+
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => document.querySelectorAll(sel);
+
+  function showScreen(id) {
+    $$('.screen').forEach(s => s.classList.remove('active'));
+    $(`#screen-${id}`).classList.add('active');
+  }
+
+  function showError(elId, msg) {
+    const el = $(elId);
+    el.textContent = msg;
+    el.style.display = 'block';
+    setTimeout(() => el.style.display = 'none', 4000);
+  }
+
+  // ── Boot ──────────────────────────────────────────────────────────────────
+  if (state.playerId && state.teamId) {
+    verifyAndEnterGame();
+  }
+
+  async function verifyAndEnterGame() {
+    try {
+      const res = await fetch(`/api/player/${state.playerId}`);
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      state.teamId = data.team_id;
+      state.teamName = data.team_name;
+      enterGame();
+    } catch {
+      localStorage.clear();
+      state = { playerId: null, teamId: null, teamName: null };
+      showScreen('code');
+    }
+  }
+
+  // ── Entry Code ────────────────────────────────────────────────────────────
+  $('#btn-enter').addEventListener('click', async () => {
+    const code = $('#entry-code').value;
+    try {
+      const res = await fetch('/api/verify-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code })
+      });
+      if (!res.ok) {
+        const d = await res.json();
+        return showError('#code-error', d.message);
+      }
+      showScreen('register');
+      loadTeams();
+    } catch {
+      showError('#code-error', 'Something went wrong.');
+    }
+  });
+
+  $('#entry-code').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') $('#btn-enter').click();
+  });
+
+  // ── Registration ──────────────────────────────────────────────────────────
+  let selectedTeamId = null;
+
+  async function loadTeams() {
+    const res = await fetch('/api/teams');
+    const teams = await res.json();
+    const list = $('#team-list');
+    list.innerHTML = '';
+    if (teams.length === 0) {
+      $('#no-teams').style.display = 'block';
+      return;
+    }
+    $('#no-teams').style.display = 'none';
+    teams.forEach(t => {
+      const li = document.createElement('li');
+      const full = t.member_count >= 5 || t.locked;
+      li.innerHTML = `
+        <span>${t.name}</span>
+        <span class="member-badge">${t.member_count}/5${t.locked ? ' 🔒' : ''}</span>
+      `;
+      if (full) {
+        li.classList.add('full');
+      } else {
+        li.addEventListener('click', () => {
+          $$('.team-list li').forEach(l => l.classList.remove('selected'));
+          li.classList.add('selected');
+          selectedTeamId = t.id;
+          $('#new-team-name').value = '';
+        });
+      }
+      list.appendChild(li);
+    });
+  }
+
+  $('#new-team-name').addEventListener('input', () => {
+    if ($('#new-team-name').value.trim()) {
+      selectedTeamId = null;
+      $$('.team-list li').forEach(l => l.classList.remove('selected'));
+    }
+  });
+
+  $('#btn-join').addEventListener('click', async () => {
+    const playerName = $('#player-name').value.trim();
+    const phone = $('#player-phone').value.trim();
+    const newTeamName = $('#new-team-name').value.trim();
+
+    if (!playerName || !phone) return showError('#join-error', 'Name and phone are required.');
+    if (!selectedTeamId && !newTeamName) return showError('#join-error', 'Join a team or create one.');
+
+    try {
+      const body = { playerName, phone };
+      if (newTeamName) {
+        body.newTeamName = newTeamName;
+      } else {
+        body.teamId = selectedTeamId;
+      }
+
+      const res = await fetch('/api/join', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      const data = await res.json();
+      if (!res.ok) return showError('#join-error', data.message);
+
+      state.playerId = data.playerId;
+      state.teamId = data.teamId;
+      state.teamName = data.teamName;
+      localStorage.setItem('eg_playerId', state.playerId);
+      localStorage.setItem('eg_teamId', state.teamId);
+      localStorage.setItem('eg_teamName', state.teamName);
+
+      enterGame();
+    } catch {
+      showError('#join-error', 'Something went wrong.');
+    }
+  });
+
+  // ── Game ──────────────────────────────────────────────────────────────────
+  function enterGame() {
+    showScreen('game');
+    $('#game-team-name').textContent = state.teamName;
+    loadMembers();
+    loadPuzzles();
+    loadSubmissions();
+    loadBroadcasts();
+  }
+
+  async function loadBroadcasts() {
+    const res = await fetch(`/api/broadcasts?teamId=${state.teamId || ''}`);
+    const msgs = await res.json();
+    renderBroadcasts(msgs);
+  }
+
+  function renderBroadcasts(msgs) {
+    const bar = $('#broadcast-bar');
+    if (!msgs.length) { bar.innerHTML = ''; return; }
+    bar.innerHTML = msgs.map(m => `
+      <div class="broadcast-msg">
+        <div>${m.message}</div>
+        <div class="bc-time">${new Date(m.created_at + 'Z').toLocaleString()}</div>
+      </div>
+    `).join('');
+  }
+
+  async function loadMembers() {
+    const res = await fetch(`/api/team/${state.teamId}/members`);
+    const members = await res.json();
+    const cont = $('#game-members');
+    cont.innerHTML = members.map(m =>
+      `<span class="member-chip">${m.name}</span>`
+    ).join('');
+  }
+
+  let puzzlesData = [];
+
+  async function loadPuzzles() {
+    const res = await fetch(`/api/team/${state.teamId}/puzzles`);
+    puzzlesData = await res.json();
+    renderPuzzleGrid();
+  }
+
+  function renderPuzzleGrid() {
+    const grid = $('#puzzle-grid');
+    grid.innerHTML = puzzlesData.map(p => {
+      let statusClass, statusText;
+      if (p.solved) { statusClass = 's-solved'; statusText = 'Solved ✓'; }
+      else if (p.available) { statusClass = 's-available'; statusText = 'Available'; }
+      else { statusClass = 's-locked'; statusText = 'Locked'; }
+
+      return `
+        <div class="puzzle-card ${p.solved ? 'solved' : ''} ${!p.available && !p.solved ? 'unavailable' : ''}"
+             data-id="${p.id}" data-available="${p.available}" data-solved="${p.solved}">
+          <div class="puzzle-number">${p.id}</div>
+          <div class="puzzle-title" style="font-size:.85rem;font-weight:500;margin-top:4px;">${p.title}</div>
+          <span class="puzzle-status ${statusClass}">${statusText}</span>
+        </div>
+      `;
+    }).join('');
+
+    grid.querySelectorAll('.puzzle-card').forEach(card => {
+      card.addEventListener('click', () => {
+        const id = parseInt(card.dataset.id);
+        const avail = card.dataset.available === '1';
+        const solved = card.dataset.solved === '1';
+        if (!avail && !solved) return;
+        openPuzzleModal(id);
+      });
+    });
+  }
+
+  // ── Tabs ──────────────────────────────────────────────────────────────────
+  $$('.tab-bar button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      $$('.tab-bar button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const tab = btn.dataset.tab;
+      ['puzzles', 'submissions', 'hints', 'leaderboard'].forEach(t => {
+        $(`#tab-${t}`).style.display = t === tab ? 'block' : 'none';
+      });
+      if (tab === 'submissions') loadSubmissions();
+      if (tab === 'puzzles') loadPuzzles();
+      if (tab === 'hints') loadHints();
+    });
+  });
+
+  // ── Puzzle Modal ──────────────────────────────────────────────────────────
+  let currentPuzzleId = null;
+
+  function openPuzzleModal(puzzleId) {
+    currentPuzzleId = puzzleId;
+    const puzzle = puzzlesData.find(p => p.id === puzzleId);
+    if (!puzzle) return;
+
+    $('#modal-title').textContent = puzzle.title;
+    $('#modal-desc').textContent = puzzle.description || 'Solve this puzzle and submit your answer below.';
+
+    if (puzzle.solved && puzzle.video_url) {
+      $('#modal-video').style.display = 'block';
+      $('#modal-video').innerHTML = `
+        <div class="video-container">
+          <video controls src="${puzzle.video_url}"></video>
+        </div>
+      `;
+      $('#modal-submit-area').style.display = 'none';
+    } else if (puzzle.solved) {
+      $('#modal-video').style.display = 'none';
+      $('#modal-submit-area').innerHTML = `
+        <div style="text-align:center;padding:20px;">
+          <span style="font-size:2.5rem;">🎉</span>
+          <p style="font-weight:600;color:var(--green);margin-top:8px;">Puzzle Solved!</p>
+          <p style="color:var(--text-light);font-size:.9rem;margin-top:4px;">Video clue coming soon...</p>
+        </div>
+      `;
+    } else {
+      $('#modal-video').style.display = 'none';
+      $('#modal-submit-area').innerHTML = `
+        <input type="text" id="modal-answer" placeholder="Your answer...">
+        <div class="spacer"></div>
+        <button class="btn btn-accent" id="btn-submit-answer">Submit Answer</button>
+        <div id="submit-msg" class="success-msg" style="display:none;"></div>
+      `;
+      $('#btn-submit-answer').addEventListener('click', submitAnswer);
+      $('#modal-answer').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') submitAnswer();
+      });
+    }
+
+    loadPuzzleHistory(puzzleId);
+    $('#puzzle-modal').classList.add('open');
+  }
+
+  async function loadPuzzleHistory(puzzleId) {
+    const res = await fetch(`/api/team/${state.teamId}/submissions`);
+    const subs = await res.json();
+    const filtered = subs.filter(s => s.puzzle_id === puzzleId);
+    const cont = $('#modal-history');
+    if (filtered.length === 0) {
+      cont.innerHTML = '';
+      return;
+    }
+    cont.innerHTML = '<h3 style="margin-bottom:8px;">Submission History</h3>' +
+      filtered.map(s => `
+        <div class="sub-item ${s.status}">
+          <div class="sub-answer">"${s.answer}" — <span style="text-transform:capitalize;">${s.status}</span></div>
+          <div style="font-size:.8rem;color:var(--text-light);">by ${s.player_name}</div>
+          ${s.host_reply ? `<div class="sub-reply">Host: ${s.host_reply}</div>` : ''}
+        </div>
+      `).join('');
+  }
+
+  async function submitAnswer() {
+    const answerEl = $('#modal-answer');
+    if (!answerEl) return;
+    const answer = answerEl.value.trim();
+    if (!answer) return;
+
+    try {
+      const res = await fetch('/api/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          teamId: state.teamId,
+          puzzleId: currentPuzzleId,
+          playerId: state.playerId,
+          answer
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const msgEl = $('#submit-msg');
+        if (msgEl) {
+          msgEl.textContent = data.message;
+          msgEl.className = 'error-msg';
+          msgEl.style.display = 'block';
+        }
+        return;
+      }
+      answerEl.value = '';
+      const msgEl = $('#submit-msg');
+      if (msgEl) {
+        msgEl.textContent = data.message;
+        msgEl.className = 'success-msg';
+        msgEl.style.display = 'block';
+      }
+      loadPuzzleHistory(currentPuzzleId);
+    } catch {
+      // ignore
+    }
+  }
+
+  $('#modal-close').addEventListener('click', () => {
+    $('#puzzle-modal').classList.remove('open');
+    currentPuzzleId = null;
+  });
+
+  $('#puzzle-modal').addEventListener('click', (e) => {
+    if (e.target === $('#puzzle-modal')) {
+      $('#puzzle-modal').classList.remove('open');
+      currentPuzzleId = null;
+    }
+  });
+
+  // ── Submissions Tab ───────────────────────────────────────────────────────
+  async function loadSubmissions() {
+    const res = await fetch(`/api/team/${state.teamId}/submissions`);
+    const subs = await res.json();
+    const cont = $('#my-submissions');
+    if (subs.length === 0) {
+      cont.innerHTML = '<p style="color:var(--text-light);text-align:center;padding:24px;">No submissions yet.</p>';
+      return;
+    }
+    cont.innerHTML = subs.map(s => `
+      <div class="sub-item ${s.status}" style="border-radius:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong>${s.puzzle_title}</strong>
+          <span style="font-size:.8rem;text-transform:capitalize;font-weight:600;">${s.status}</span>
+        </div>
+        <div class="sub-answer" style="margin-top:4px;">"${s.answer}"</div>
+        <div style="font-size:.8rem;color:var(--text-light);">by ${s.player_name}</div>
+        ${s.host_reply ? `<div class="sub-reply">Host: ${s.host_reply}</div>` : ''}
+      </div>
+    `).join('');
+  }
+
+  // ── Leaderboard ───────────────────────────────────────────────────────────
+  function renderLeaderboard(data) {
+    const body = $('#lb-body');
+    body.innerHTML = data.map((t, i) => `
+      <tr>
+        <td class="rank">${i + 1}</td>
+        <td>${t.name}<span style="font-size:.75rem;color:var(--text-light);margin-left:6px;">(${t.solved} solved)</span></td>
+        <td class="score">${t.score}</td>
+      </tr>
+    `).join('');
+  }
+
+  // ── Hints Tab ─────────────────────────────────────────────────────────────
+  async function loadHints() {
+    const res = await fetch(`/api/team/${state.teamId}/hints`);
+    const data = await res.json();
+    $('#hints-remaining').textContent = `${data.remaining} of 3 remaining`;
+    const btn = $('#btn-request-hint');
+    btn.disabled = data.remaining <= 0;
+    if (data.remaining <= 0) btn.textContent = 'No Hints Remaining';
+    else btn.textContent = 'Use a Hint';
+
+    const cont = $('#hint-history');
+    if (data.hints.length === 0) {
+      cont.innerHTML = '';
+      return;
+    }
+    cont.innerHTML = '<h3 style="margin-bottom:8px;">Your Hint Requests</h3>' +
+      data.hints.map(h => `
+        <div class="hint-card ${h.status === 'replied' ? 'replied' : ''}">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+            <span style="font-weight:600;">${h.player_name}</span>
+            <span class="hint-status s-${h.status}">${h.status === 'replied' ? 'Replied' : 'Waiting...'}</span>
+          </div>
+          <p style="margin-top:8px;color:var(--text);">${h.message}</p>
+          ${h.host_reply ? `<div class="hint-reply">Host: ${h.host_reply}</div>` : ''}
+          <div style="font-size:.75rem;color:var(--text-light);margin-top:6px;">${new Date(h.created_at + 'Z').toLocaleString()}</div>
+        </div>
+      `).join('');
+  }
+
+  $('#btn-request-hint').addEventListener('click', async () => {
+    const msg = $('#hint-message').value.trim();
+    if (!msg) {
+      const el = $('#hint-error');
+      el.textContent = 'Please describe what you need help with.';
+      el.style.display = 'block';
+      setTimeout(() => el.style.display = 'none', 3000);
+      return;
+    }
+    try {
+      const res = await fetch('/api/hint', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ teamId: state.teamId, playerId: state.playerId, message: msg })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const el = $('#hint-error');
+        el.textContent = data.message;
+        el.style.display = 'block';
+        setTimeout(() => el.style.display = 'none', 3000);
+        return;
+      }
+      $('#hint-message').value = '';
+      const el = $('#hint-success');
+      el.textContent = data.message;
+      el.style.display = 'block';
+      setTimeout(() => el.style.display = 'none', 4000);
+      loadHints();
+    } catch {
+      // ignore
+    }
+  });
+
+  // ── Leave Game ────────────────────────────────────────────────────────────
+  $('#btn-leave').addEventListener('click', () => {
+    if (!confirm('Leave the game? You can rejoin by refreshing if your session is still valid.')) return;
+    localStorage.clear();
+    state = { playerId: null, teamId: null, teamName: null };
+    showScreen('code');
+  });
+
+  // ── Socket Events ─────────────────────────────────────────────────────────
+  socket.on('leaderboard', renderLeaderboard);
+
+  socket.on('broadcast', (msg) => {
+    if (msg.team_id && msg.team_id !== state.teamId) return;
+    const bar = $('#broadcast-bar');
+    const div = document.createElement('div');
+    div.className = 'broadcast-msg';
+    div.innerHTML = `<div>${msg.message}</div><div class="bc-time">${new Date(msg.created_at + 'Z').toLocaleString()}</div>`;
+    bar.prepend(div);
+  });
+
+  socket.on('broadcasts-updated', () => loadBroadcasts());
+
+  socket.on('hint-replied', (data) => {
+    if (data.teamId === state.teamId) loadHints();
+  });
+
+  socket.on('puzzles-updated', () => {
+    loadPuzzles();
+    if (currentPuzzleId) {
+      setTimeout(() => openPuzzleModal(currentPuzzleId), 300);
+    }
+  });
+
+  socket.on('submission-reviewed', (data) => {
+    if (data.teamId === state.teamId) {
+      loadPuzzles();
+      loadSubmissions();
+      if (currentPuzzleId === data.puzzleId) {
+        loadPuzzleHistory(data.puzzleId);
+        if (data.status === 'correct') {
+          setTimeout(() => openPuzzleModal(currentPuzzleId), 300);
+        }
+      }
+    }
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Easter Games – Host Panel</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #f0f0f5;
+      --card: #ffffff;
+      --primary: #7c3aed;
+      --primary-light: #a78bfa;
+      --accent: #f59e0b;
+      --green: #10b981;
+      --red: #ef4444;
+      --text: #1e1b4b;
+      --text-light: #6b7280;
+      --border: #e5e7eb;
+      --radius: 14px;
+      --shadow: 0 2px 16px rgba(0,0,0,0.06);
+    }
+
+    body {
+      font-family: 'Fredoka', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+    }
+
+    /* Login */
+    #login-screen {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100dvh;
+      padding: 24px;
+    }
+    #login-screen.hidden { display: none; }
+    #admin-app { display: none; }
+    #admin-app.visible { display: block; }
+
+    .login-card {
+      background: var(--card);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 32px 28px;
+      max-width: 400px;
+      width: 100%;
+      text-align: center;
+    }
+
+    input[type="text"], input[type="password"], textarea {
+      width: 100%;
+      padding: 12px 14px;
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: .95rem;
+      outline: none;
+      transition: border-color .2s;
+    }
+    input:focus, textarea:focus { border-color: var(--primary); }
+    textarea { resize: vertical; min-height: 60px; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 12px 20px;
+      border: none;
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: .95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform .15s, opacity .2s;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary { background: var(--primary); color: #fff; width: 100%; }
+    .btn-sm { padding: 8px 14px; font-size: .85rem; }
+    .btn-green { background: var(--green); color: #fff; }
+    .btn-red { background: var(--red); color: #fff; }
+    .btn-accent { background: var(--accent); color: #fff; }
+    .btn-outline { background: transparent; border: 2px solid var(--border); color: var(--text); }
+
+    .error-msg { color: var(--red); font-size: .9rem; margin-top: 8px; }
+    .spacer { height: 10px; }
+
+    /* Layout */
+    .header {
+      background: var(--primary);
+      color: #fff;
+      padding: 16px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .header h1 { font-size: 1.3rem; color: #fff; }
+
+    .nav-tabs {
+      display: flex;
+      gap: 0;
+      background: var(--card);
+      box-shadow: var(--shadow);
+      overflow-x: auto;
+    }
+    .nav-tabs button {
+      flex: 1;
+      min-width: 120px;
+      padding: 14px 16px;
+      border: none;
+      background: transparent;
+      font-family: inherit;
+      font-size: .9rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: var(--text-light);
+      border-bottom: 3px solid transparent;
+      transition: all .2s;
+    }
+    .nav-tabs button.active {
+      color: var(--primary);
+      border-bottom-color: var(--primary);
+    }
+
+    .content { padding: 20px; max-width: 960px; margin: 0 auto; }
+
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    .section-card {
+      background: var(--card);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+
+    /* Puzzles */
+    .puzzle-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 0;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .puzzle-row:last-child { border-bottom: none; }
+    .puzzle-row .p-number { font-weight: 700; color: var(--primary); min-width: 32px; }
+    .puzzle-row .p-title { flex: 1; font-weight: 500; min-width: 100px; }
+    .toggle {
+      position: relative;
+      width: 48px;
+      height: 26px;
+      cursor: pointer;
+    }
+    .toggle input { display: none; }
+    .toggle .slider {
+      position: absolute;
+      inset: 0;
+      background: #d1d5db;
+      border-radius: 26px;
+      transition: background .3s;
+    }
+    .toggle .slider::before {
+      content: '';
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      background: #fff;
+      border-radius: 50%;
+      top: 3px;
+      left: 3px;
+      transition: transform .3s;
+    }
+    .toggle input:checked + .slider { background: var(--green); }
+    .toggle input:checked + .slider::before { transform: translateX(22px); }
+
+    .edit-puzzle-btn {
+      background: none;
+      border: none;
+      color: var(--primary);
+      cursor: pointer;
+      font-family: inherit;
+      font-size: .85rem;
+      font-weight: 600;
+      text-decoration: underline;
+    }
+
+    /* Submissions */
+    .sub-card {
+      background: var(--card);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 16px 20px;
+      margin-bottom: 12px;
+    }
+    .sub-card .sub-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .sub-card .team-label { font-weight: 700; color: var(--primary); }
+    .sub-card .puzzle-label { font-weight: 600; }
+    .sub-card .answer-text {
+      font-size: 1.1rem;
+      font-weight: 600;
+      margin: 8px 0;
+      padding: 10px 14px;
+      background: #f9fafb;
+      border-radius: 10px;
+    }
+    .sub-card .meta { font-size: .8rem; color: var(--text-light); }
+    .sub-card .actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; align-items: center; }
+    .sub-card .actions input { flex: 1; min-width: 140px; }
+
+    .status-badge {
+      font-size: .75rem;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 20px;
+      text-transform: capitalize;
+    }
+    .status-badge.pending { background: #fef3c7; color: #92400e; }
+    .status-badge.correct { background: #d1fae5; color: #065f46; }
+    .status-badge.incorrect { background: #fee2e2; color: #991b1b; }
+
+    .filter-bar {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+    .filter-bar button {
+      padding: 8px 16px;
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      background: transparent;
+      font-family: inherit;
+      font-size: .85rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: var(--text-light);
+      transition: all .2s;
+    }
+    .filter-bar button.active {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: #ede9fe;
+    }
+
+    /* Teams */
+    .team-card {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 0;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .team-card:last-child { border-bottom: none; }
+
+    /* Leaderboard */
+    .lb-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .lb-table th, .lb-table td { padding: 12px 16px; text-align: left; }
+    .lb-table th {
+      background: var(--primary);
+      color: #fff;
+      font-weight: 600;
+      font-size: .85rem;
+    }
+    .lb-table th:first-child { border-radius: 10px 0 0 0; }
+    .lb-table th:last-child { border-radius: 0 10px 0 0; }
+    .lb-table tr:nth-child(even) { background: #f9fafb; }
+    .lb-table .rank { font-weight: 700; color: var(--accent); }
+    .lb-table .score { font-weight: 700; color: var(--primary); text-align: center; }
+
+    /* Edit modal */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.4);
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal {
+      background: var(--card);
+      border-radius: var(--radius);
+      box-shadow: 0 12px 48px rgba(0,0,0,0.2);
+      padding: 28px 24px;
+      width: 100%;
+      max-width: 500px;
+    }
+    .modal h2 { margin-bottom: 16px; }
+    .form-group { margin-bottom: 14px; }
+    .form-group label { display: block; font-weight: 600; font-size: .9rem; margin-bottom: 6px; }
+
+    .sound-ping { display: none; }
+
+    .hint-request-card {
+      background: var(--card);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 16px 20px;
+      margin-bottom: 12px;
+      border-left: 4px solid #8b5cf6;
+    }
+    .hint-request-card .hint-badge {
+      background: #ede9fe;
+      color: #5b21b6;
+      font-size: .75rem;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 20px;
+    }
+    .hint-request-card.replied { border-left-color: var(--green); }
+    .hint-request-card .hint-reply-display {
+      margin-top: 8px;
+      padding: 8px 12px;
+      background: #f0fdf4;
+      border-radius: 8px;
+      font-style: italic;
+      color: var(--text-light);
+    }
+
+    @media (max-width: 500px) {
+      .header h1 { font-size: 1.1rem; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Admin Login -->
+<div id="login-screen">
+  <div class="login-card">
+    <h1 style="margin-bottom:4px;">🎮 Host Panel</h1>
+    <p style="color:var(--text-light);margin-bottom:20px;">Enter the admin secret</p>
+    <input type="password" id="admin-secret" placeholder="Admin secret">
+    <div class="spacer"></div>
+    <button class="btn btn-primary" id="btn-admin-login">Login</button>
+    <div id="login-error" class="error-msg" style="display:none;"></div>
+  </div>
+</div>
+
+<!-- Admin App -->
+<div id="admin-app">
+  <div class="header">
+    <h1>🎮 Easter Games — Host</h1>
+    <button class="btn btn-sm btn-outline" style="color:#fff;border-color:rgba(255,255,255,.4);" id="btn-admin-logout">Logout</button>
+  </div>
+
+  <div class="nav-tabs">
+    <button class="active" data-panel="submissions">Submissions</button>
+    <button data-panel="puzzles">Puzzles</button>
+    <button data-panel="broadcast">Broadcast</button>
+    <button data-panel="teams">Teams</button>
+    <button data-panel="leaderboard">Leaderboard</button>
+  </div>
+
+  <div class="content">
+    <!-- Submissions Panel -->
+    <div class="panel active" id="panel-submissions">
+      <h2 style="margin-bottom:12px;">Submissions</h2>
+      <div class="filter-bar">
+        <button class="active" data-filter="pending">Pending</button>
+        <button data-filter="all">All</button>
+        <button data-filter="correct">Correct</button>
+        <button data-filter="incorrect">Incorrect</button>
+        <button data-filter="hints">Hint Requests</button>
+      </div>
+      <div id="submissions-list"></div>
+    </div>
+
+    <!-- Puzzles Panel -->
+    <div class="panel" id="panel-puzzles">
+      <h2 style="margin-bottom:12px;">Manage Puzzles</h2>
+      <div class="section-card" id="puzzles-list"></div>
+    </div>
+
+    <!-- Broadcast Panel -->
+    <div class="panel" id="panel-broadcast">
+      <h2 style="margin-bottom:12px;">Broadcast Message</h2>
+      <div class="section-card">
+        <textarea id="broadcast-msg" placeholder="Type a message for all players..." rows="3"></textarea>
+        <div class="spacer"></div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <select id="broadcast-team" style="padding:10px 14px;border:2px solid var(--border);border-radius:10px;font-family:inherit;font-size:.9rem;outline:none;min-width:180px;">
+            <option value="">All Teams</option>
+          </select>
+          <button class="btn btn-accent" id="btn-send-broadcast" style="width:auto;">Send Message</button>
+        </div>
+      </div>
+      <h3 style="margin:16px 0 8px;">Sent Messages</h3>
+      <div id="broadcast-history"></div>
+    </div>
+
+    <!-- Teams Panel -->
+    <div class="panel" id="panel-teams">
+      <h2 style="margin-bottom:12px;">Teams</h2>
+      <div class="section-card" id="teams-list"></div>
+    </div>
+
+    <!-- Leaderboard Panel -->
+    <div class="panel" id="panel-leaderboard">
+      <h2 style="margin-bottom:12px;">Leaderboard</h2>
+      <div class="section-card">
+        <table class="lb-table">
+          <thead><tr><th class="rank">#</th><th>Team</th><th class="score">Points</th></tr></thead>
+          <tbody id="admin-lb-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Edit Puzzle Modal -->
+<div class="modal-overlay" id="edit-puzzle-modal">
+  <div class="modal">
+    <h2>Edit Puzzle</h2>
+    <div class="form-group">
+      <label>Title</label>
+      <input type="text" id="edit-title">
+    </div>
+    <div class="form-group">
+      <label>Description</label>
+      <textarea id="edit-desc"></textarea>
+    </div>
+    <div class="form-group">
+      <label>Video URL (shown after solve)</label>
+      <input type="text" id="edit-video" placeholder="https://...">
+    </div>
+    <div style="display:flex;gap:8px;margin-top:16px;">
+      <button class="btn btn-primary" id="btn-save-puzzle" style="flex:1;">Save</button>
+      <button class="btn btn-outline" id="btn-cancel-puzzle" style="flex:1;">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<audio class="sound-ping" id="ping-sound" preload="auto">
+  <source src="data:audio/wav;base64,UklGRiQDAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQADAAB/" type="audio/wav">
+</audio>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+(function() {
+  const socket = io();
+  let adminSecret = sessionStorage.getItem('eg_admin_secret') || '';
+  let subFilter = 'pending';
+
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => document.querySelectorAll(sel);
+
+  function headers() {
+    return { 'Content-Type': 'application/json', 'x-admin-secret': adminSecret };
+  }
+
+  // ── Login ─────────────────────────────────────────────────────────────────
+  if (adminSecret) {
+    tryLogin(adminSecret);
+  }
+
+  $('#btn-admin-login').addEventListener('click', () => {
+    tryLogin($('#admin-secret').value);
+  });
+
+  $('#admin-secret').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') $('#btn-admin-login').click();
+  });
+
+  async function tryLogin(secret) {
+    try {
+      const res = await fetch('/api/admin/puzzles', { headers: { 'x-admin-secret': secret } });
+      if (!res.ok) {
+        $('#login-error').textContent = 'Invalid secret.';
+        $('#login-error').style.display = 'block';
+        return;
+      }
+      adminSecret = secret;
+      sessionStorage.setItem('eg_admin_secret', secret);
+      $('#login-screen').classList.add('hidden');
+      $('#admin-app').classList.add('visible');
+      loadAll();
+    } catch {
+      $('#login-error').textContent = 'Connection error.';
+      $('#login-error').style.display = 'block';
+    }
+  }
+
+  $('#btn-admin-logout').addEventListener('click', () => {
+    sessionStorage.removeItem('eg_admin_secret');
+    location.reload();
+  });
+
+  // ── Nav Tabs ──────────────────────────────────────────────────────────────
+  $$('.nav-tabs button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      $$('.nav-tabs button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const panel = btn.dataset.panel;
+      $$('.panel').forEach(p => p.classList.remove('active'));
+      $(`#panel-${panel}`).classList.add('active');
+    });
+  });
+
+  // ── Load All ──────────────────────────────────────────────────────────────
+  function loadAll() {
+    loadSubmissions();
+    loadPuzzles();
+    loadTeams();
+    loadBroadcasts();
+  }
+
+  // ── Submissions ───────────────────────────────────────────────────────────
+  $$('.filter-bar button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      $$('.filter-bar button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      subFilter = btn.dataset.filter;
+      loadSubmissions();
+    });
+  });
+
+  async function loadSubmissions() {
+    const cont = $('#submissions-list');
+
+    if (subFilter === 'hints') {
+      return loadHintRequests(cont);
+    }
+
+    const res = await fetch('/api/admin/submissions', { headers: headers() });
+    let subs = await res.json();
+
+    if (subFilter !== 'all') {
+      subs = subs.filter(s => s.status === subFilter);
+    }
+
+    if (subs.length === 0) {
+      cont.innerHTML = '<p style="color:var(--text-light);text-align:center;padding:32px;">No submissions.</p>';
+      return;
+    }
+
+    cont.innerHTML = subs.map(s => `
+      <div class="sub-card" data-id="${s.id}">
+        <div class="sub-header">
+          <div>
+            <span class="team-label">${s.team_name}</span>
+            <span style="margin:0 6px;color:var(--text-light);">→</span>
+            <span class="puzzle-label">${s.puzzle_title}</span>
+          </div>
+          <span class="status-badge ${s.status}">${s.status}</span>
+        </div>
+        <div class="answer-text">${s.answer}</div>
+        <div class="meta">by ${s.player_name} · ${new Date(s.created_at + 'Z').toLocaleString()}</div>
+        ${s.host_reply ? `<div style="margin-top:6px;font-style:italic;color:var(--text-light);">Reply: ${s.host_reply}</div>` : ''}
+        ${s.status === 'pending' ? `
+          <div class="actions">
+            <input type="text" class="reply-input" placeholder="Reply message (optional)">
+            <button class="btn btn-sm btn-green review-btn" data-id="${s.id}" data-status="correct">✓ Correct</button>
+            <button class="btn btn-sm btn-red review-btn" data-id="${s.id}" data-status="incorrect">✗ Incorrect</button>
+          </div>
+        ` : ''}
+      </div>
+    `).join('');
+
+    cont.querySelectorAll('.review-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.id;
+        const status = btn.dataset.status;
+        const card = btn.closest('.sub-card');
+        const reply = card.querySelector('.reply-input')?.value || '';
+
+        btn.disabled = true;
+        try {
+          await fetch(`/api/admin/submissions/${id}/review`, {
+            method: 'POST',
+            headers: headers(),
+            body: JSON.stringify({ status, reply })
+          });
+          loadSubmissions();
+        } catch {
+          btn.disabled = false;
+        }
+      });
+    });
+  }
+
+  async function loadHintRequests(cont) {
+    const res = await fetch('/api/admin/hints', { headers: headers() });
+    const hints = await res.json();
+
+    if (hints.length === 0) {
+      cont.innerHTML = '<p style="color:var(--text-light);text-align:center;padding:32px;">No hint requests yet.</p>';
+      return;
+    }
+
+    cont.innerHTML = hints.map(h => `
+      <div class="hint-request-card ${h.status === 'replied' ? 'replied' : ''}" data-id="${h.id}">
+        <div class="sub-header" style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;">
+          <div>
+            <span class="team-label" style="font-weight:700;color:var(--primary);">${h.team_name}</span>
+            <span style="margin-left:8px;font-size:.85rem;color:var(--text-light);">by ${h.player_name}</span>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <span class="hint-badge">Hint Request</span>
+            <span class="status-badge ${h.status}">${h.status}</span>
+          </div>
+        </div>
+        <div class="answer-text" style="margin:10px 0;">${h.message}</div>
+        <div class="meta" style="font-size:.8rem;color:var(--text-light);">${new Date(h.created_at + 'Z').toLocaleString()}</div>
+        ${h.status === 'replied' ? `
+          <div class="hint-reply-display">Your reply: ${h.host_reply}</div>
+        ` : `
+          <div class="actions" style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center;">
+            <input type="text" class="hint-reply-input" placeholder="Type your hint reply..." style="flex:1;min-width:180px;">
+            <button class="btn btn-sm btn-green hint-reply-btn" data-id="${h.id}">Send Reply</button>
+          </div>
+        `}
+      </div>
+    `).join('');
+
+    cont.querySelectorAll('.hint-reply-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.id;
+        const card = btn.closest('.hint-request-card');
+        const reply = card.querySelector('.hint-reply-input')?.value?.trim();
+        if (!reply) return;
+
+        btn.disabled = true;
+        try {
+          await fetch(`/api/admin/hints/${id}/reply`, {
+            method: 'POST',
+            headers: headers(),
+            body: JSON.stringify({ reply })
+          });
+          loadSubmissions();
+        } catch {
+          btn.disabled = false;
+        }
+      });
+    });
+  }
+
+  // ── Puzzles ───────────────────────────────────────────────────────────────
+  let editingPuzzleId = null;
+
+  async function loadPuzzles() {
+    const res = await fetch('/api/admin/puzzles', { headers: headers() });
+    const puzzles = await res.json();
+    const cont = $('#puzzles-list');
+
+    cont.innerHTML = puzzles.map(p => `
+      <div class="puzzle-row" data-id="${p.id}">
+        <span class="p-number">#${p.sort_order}</span>
+        <span class="p-title">${p.title}</span>
+        <label class="toggle">
+          <input type="checkbox" class="avail-toggle" data-id="${p.id}" ${p.available ? 'checked' : ''}>
+          <span class="slider"></span>
+        </label>
+        <button class="edit-puzzle-btn" data-id="${p.id}">Edit</button>
+      </div>
+    `).join('');
+
+    cont.querySelectorAll('.avail-toggle').forEach(toggle => {
+      toggle.addEventListener('change', async () => {
+        await fetch(`/api/admin/puzzles/${toggle.dataset.id}`, {
+          method: 'PUT',
+          headers: headers(),
+          body: JSON.stringify({ available: toggle.checked })
+        });
+      });
+    });
+
+    cont.querySelectorAll('.edit-puzzle-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const p = puzzles.find(x => x.id === parseInt(btn.dataset.id));
+        if (!p) return;
+        editingPuzzleId = p.id;
+        $('#edit-title').value = p.title;
+        $('#edit-desc').value = p.description || '';
+        $('#edit-video').value = p.video_url || '';
+        $('#edit-puzzle-modal').classList.add('open');
+      });
+    });
+  }
+
+  $('#btn-save-puzzle').addEventListener('click', async () => {
+    if (!editingPuzzleId) return;
+    await fetch(`/api/admin/puzzles/${editingPuzzleId}`, {
+      method: 'PUT',
+      headers: headers(),
+      body: JSON.stringify({
+        title: $('#edit-title').value,
+        description: $('#edit-desc').value,
+        video_url: $('#edit-video').value
+      })
+    });
+    $('#edit-puzzle-modal').classList.remove('open');
+    editingPuzzleId = null;
+    loadPuzzles();
+  });
+
+  $('#btn-cancel-puzzle').addEventListener('click', () => {
+    $('#edit-puzzle-modal').classList.remove('open');
+    editingPuzzleId = null;
+  });
+
+  // ── Teams ─────────────────────────────────────────────────────────────────
+  async function loadTeams() {
+    const res = await fetch('/api/admin/teams', { headers: headers() });
+    const teams = await res.json();
+    const cont = $('#teams-list');
+
+    cont.innerHTML = teams.map(t => `
+      <div class="team-card" style="flex-direction:column;align-items:stretch;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <div>
+            <strong>${t.name}</strong>
+            <span style="color:var(--text-light);font-size:.85rem;margin-left:8px;">${t.member_count}/5 members</span>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button class="btn btn-sm btn-outline show-members-btn" data-id="${t.id}" style="width:auto;">Show Members</button>
+            <span style="font-size:.85rem;color:var(--text-light);">${t.locked ? '🔒 Locked' : '🔓 Open'}</span>
+            <button class="btn btn-sm ${t.locked ? 'btn-green' : 'btn-red'} lock-btn"
+                    data-id="${t.id}" data-locked="${t.locked}">
+              ${t.locked ? 'Unlock' : 'Lock'}
+            </button>
+          </div>
+        </div>
+        <div class="team-members-detail" id="members-${t.id}" style="display:none;margin-top:10px;"></div>
+      </div>
+    `).join('');
+
+    cont.querySelectorAll('.lock-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        await fetch(`/api/admin/teams/${btn.dataset.id}/lock`, {
+          method: 'PUT',
+          headers: headers(),
+          body: JSON.stringify({ locked: btn.dataset.locked === '0' })
+        });
+        loadTeams();
+      });
+    });
+
+    cont.querySelectorAll('.show-members-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.id;
+        const detail = $(`#members-${id}`);
+        if (detail.style.display !== 'none') {
+          detail.style.display = 'none';
+          btn.textContent = 'Show Members';
+          return;
+        }
+        const res = await fetch(`/api/admin/teams/${id}/members`, { headers: headers() });
+        const members = await res.json();
+        if (members.length === 0) {
+          detail.innerHTML = '<p style="color:var(--text-light);font-size:.85rem;">No members yet.</p>';
+        } else {
+          detail.innerHTML = `
+            <table style="width:100%;border-collapse:collapse;font-size:.9rem;">
+              <tr style="border-bottom:1px solid var(--border);">
+                <th style="text-align:left;padding:6px 8px;font-weight:600;">Name</th>
+                <th style="text-align:left;padding:6px 8px;font-weight:600;">Phone</th>
+              </tr>
+              ${members.map(m => `
+                <tr style="border-bottom:1px solid var(--border);">
+                  <td style="padding:6px 8px;">${m.name}</td>
+                  <td style="padding:6px 8px;"><a href="tel:${m.phone}" style="color:var(--primary);">${m.phone}</a></td>
+                </tr>
+              `).join('')}
+            </table>
+          `;
+        }
+        detail.style.display = 'block';
+        btn.textContent = 'Hide Members';
+      });
+    });
+  }
+
+  // ── Broadcasts ──────────────────────────────────────────────────────────
+  async function loadBroadcastTeamDropdown() {
+    const res = await fetch('/api/admin/teams', { headers: headers() });
+    const teams = await res.json();
+    const sel = $('#broadcast-team');
+    sel.innerHTML = '<option value="">All Teams</option>' +
+      teams.map(t => `<option value="${t.id}">${t.name}</option>`).join('');
+  }
+
+  $('#btn-send-broadcast').addEventListener('click', async () => {
+    const msg = $('#broadcast-msg').value.trim();
+    if (!msg) return;
+    const teamId = $('#broadcast-team').value || undefined;
+    await fetch('/api/admin/broadcast', {
+      method: 'POST',
+      headers: headers(),
+      body: JSON.stringify({ message: msg, teamId })
+    });
+    $('#broadcast-msg').value = '';
+    $('#broadcast-team').value = '';
+    loadBroadcasts();
+  });
+
+  async function loadBroadcasts() {
+    loadBroadcastTeamDropdown();
+    const res = await fetch('/api/admin/broadcasts', { headers: headers() });
+    const msgs = await res.json();
+    const cont = $('#broadcast-history');
+    if (!msgs.length) {
+      cont.innerHTML = '<p style="color:var(--text-light);text-align:center;padding:16px;">No messages sent yet.</p>';
+      return;
+    }
+    cont.innerHTML = msgs.map(m => `
+      <div class="section-card" style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
+        <div>
+          <div>${m.message}</div>
+          <div style="font-size:.75rem;color:var(--text-light);margin-top:4px;">
+            ${m.team_name ? `<strong style="color:var(--primary);">→ ${m.team_name}</strong> · ` : '<strong>→ All Teams</strong> · '}
+            ${new Date(m.created_at + 'Z').toLocaleString()}
+          </div>
+        </div>
+        <button class="btn btn-sm btn-red delete-bc-btn" data-id="${m.id}" style="flex-shrink:0;width:auto;">Delete</button>
+      </div>
+    `).join('');
+
+    cont.querySelectorAll('.delete-bc-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        await fetch(`/api/admin/broadcast/${btn.dataset.id}`, {
+          method: 'DELETE',
+          headers: headers()
+        });
+        loadBroadcasts();
+      });
+    });
+  }
+
+  // ── Leaderboard ───────────────────────────────────────────────────────────
+  function renderLeaderboard(data) {
+    const body = $('#admin-lb-body');
+    body.innerHTML = data.map((t, i) => `
+      <tr>
+        <td class="rank">${i + 1}</td>
+        <td>${t.name}<span style="font-size:.75rem;color:var(--text-light);margin-left:6px;">(${t.solved} solved)</span></td>
+        <td class="score">${t.score}</td>
+      </tr>
+    `).join('');
+  }
+
+  // ── Socket Events ─────────────────────────────────────────────────────────
+  socket.on('leaderboard', renderLeaderboard);
+
+  socket.on('new-submission', () => {
+    loadSubmissions();
+    try { $('#ping-sound').play(); } catch {}
+  });
+
+  socket.on('new-hint-request', () => {
+    if (subFilter === 'hints') loadSubmissions();
+    try { $('#ping-sound').play(); } catch {}
+  });
+
+  socket.on('puzzles-updated', loadPuzzles);
+})();
+</script>
+</body>
+</html>

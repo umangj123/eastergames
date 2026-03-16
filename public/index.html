@@ -626,7 +626,7 @@
     bar.innerHTML = msgs.map(m => `
       <div class="broadcast-msg">
         <div>${m.message}</div>
-        <div class="bc-time">${new Date(m.created_at + 'Z').toLocaleString()}</div>
+        <div class="bc-time">${new Date(m.created_at).toLocaleString()}</div>
       </div>
     `).join('');
   }
@@ -867,7 +867,7 @@
           </div>
           <p style="margin-top:8px;color:var(--text);">${h.message}</p>
           ${h.host_reply ? `<div class="hint-reply">Host: ${h.host_reply}</div>` : ''}
-          <div style="font-size:.75rem;color:var(--text-light);margin-top:6px;">${new Date(h.created_at + 'Z').toLocaleString()}</div>
+          <div style="font-size:.75rem;color:var(--text-light);margin-top:6px;">${new Date(h.created_at).toLocaleString()}</div>
         </div>
       `).join('');
   }
@@ -922,7 +922,7 @@
     const bar = $('#broadcast-bar');
     const div = document.createElement('div');
     div.className = 'broadcast-msg';
-    div.innerHTML = `<div>${msg.message}</div><div class="bc-time">${new Date(msg.created_at + 'Z').toLocaleString()}</div>`;
+    div.innerHTML = `<div>${msg.message}</div><div class="bc-time">${new Date(msg.created_at).toLocaleString()}</div>`;
     bar.prepend(div);
   });
 

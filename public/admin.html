@@ -577,7 +577,7 @@
           <span class="status-badge ${s.status}">${s.status}</span>
         </div>
         <div class="answer-text">${s.answer}</div>
-        <div class="meta">by ${s.player_name} · ${new Date(s.created_at + 'Z').toLocaleString()}</div>
+        <div class="meta">by ${s.player_name} · ${new Date(s.created_at).toLocaleString()}</div>
         ${s.host_reply ? `<div style="margin-top:6px;font-style:italic;color:var(--text-light);">Reply: ${s.host_reply}</div>` : ''}
         ${s.status === 'pending' ? `
           <div class="actions">
@@ -633,7 +633,7 @@
           </div>
         </div>
         <div class="answer-text" style="margin:10px 0;">${h.message}</div>
-        <div class="meta" style="font-size:.8rem;color:var(--text-light);">${new Date(h.created_at + 'Z').toLocaleString()}</div>
+        <div class="meta" style="font-size:.8rem;color:var(--text-light);">${new Date(h.created_at).toLocaleString()}</div>
         ${h.status === 'replied' ? `
           <div class="hint-reply-display">Your reply: ${h.host_reply}</div>
         ` : `
@@ -841,7 +841,7 @@
           <div>${m.message}</div>
           <div style="font-size:.75rem;color:var(--text-light);margin-top:4px;">
             ${m.team_name ? `<strong style="color:var(--primary);">→ ${m.team_name}</strong> · ` : '<strong>→ All Teams</strong> · '}
-            ${new Date(m.created_at + 'Z').toLocaleString()}
+            ${new Date(m.created_at).toLocaleString()}
           </div>
         </div>
         <button class="btn btn-sm btn-red delete-bc-btn" data-id="${m.id}" style="flex-shrink:0;width:auto;">Delete</button>

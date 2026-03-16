@@ -362,7 +362,10 @@
 <div id="admin-app">
   <div class="header">
     <h1>🎮 Easter Games — Host</h1>
-    <button class="btn btn-sm btn-outline" style="color:#fff;border-color:rgba(255,255,255,.4);" id="btn-admin-logout">Logout</button>
+    <div style="display:flex;gap:8px;">
+      <button class="btn btn-sm btn-red" id="btn-reset-db">Reset Game</button>
+      <button class="btn btn-sm btn-outline" style="color:#fff;border-color:rgba(255,255,255,.4);" id="btn-admin-logout">Logout</button>
+    </div>
   </div>
 
   <div class="nav-tabs">
@@ -501,6 +504,14 @@
       $('#login-error').style.display = 'block';
     }
   }
+
+  $('#btn-reset-db').addEventListener('click', async () => {
+    if (!confirm('⚠️ This will DELETE all teams, players, submissions, hints, and broadcasts. Puzzles will be kept but set to unavailable.\n\nAre you sure?')) return;
+    if (!confirm('Really? This cannot be undone.')) return;
+    await fetch('/api/admin/reset', { method: 'POST', headers: headers() });
+    loadAll();
+    alert('Game has been reset.');
+  });
 
   $('#btn-admin-logout').addEventListener('click', () => {
     sessionStorage.removeItem('eg_admin_secret');

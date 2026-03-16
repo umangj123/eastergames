@@ -455,6 +455,23 @@ app.put('/api/admin/teams/:id/lock', adminAuth, async (req, res) => {
   res.json({ success: true });
 });
 
+app.post('/api/admin/reset', adminAuth, async (_req, res) => {
+  await pool.query(`
+    DELETE FROM hint_requests;
+    DELETE FROM submissions;
+    DELETE FROM solved_puzzles;
+    DELETE FROM broadcasts;
+    DELETE FROM players;
+    DELETE FROM teams;
+    UPDATE puzzles SET available = 0, description = '', video_url = '';
+  `);
+  await broadcastLeaderboard();
+  io.emit('teams-updated');
+  io.emit('puzzles-updated');
+  io.emit('broadcasts-updated');
+  res.json({ success: true });
+});
+
 // ─── Serve Pages ─────────────────────────────────────────────────────────────
 
 app.get('/admin', (_req, res) => {

@@ -185,6 +185,7 @@ app.post('/api/join', async (req, res) => {
   }
 
   await broadcastLeaderboard();
+  io.emit('teams-updated');
   res.json({ playerId, teamId: team.id, teamName: team.name });
 });
 

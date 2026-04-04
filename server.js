@@ -138,7 +138,7 @@ async function initDb() {
 
 const ADMIN_SECRET = process.env.ADMIN_SECRET || 'easteradmin2026';
 const ENTRY_CODE = process.env.ENTRY_CODE || 'easter';
-const MAX_TEAM_SIZE = 5;
+const MAX_TEAM_SIZE = 50;
 const MAX_HINTS_PER_TEAM = 3;
 const POINTS_PER_PUZZLE = 5;
 const POINTS_PER_EGG = 10;

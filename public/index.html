@@ -572,7 +572,7 @@
       const full = t.member_count >= 5 || t.locked;
       li.innerHTML = `
         <span>${t.name}</span>
-        <span class="member-badge">${t.member_count}/5${t.locked ? ' 🔒' : ''}</span>
+        <span class="member-badge">${t.member_count} member${t.member_count !== 1 ? 's' : ''}${t.locked ? ' 🔒' : ''}</span>
       `;
       if (full) {
         li.classList.add('full');

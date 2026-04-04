@@ -285,7 +285,8 @@
     .lb-table th:last-child { border-radius: 0 10px 0 0; }
     .lb-table tr:nth-child(even) { background: #f9fafb; }
     .lb-table .rank { font-weight: 700; color: var(--accent); }
-    .lb-table .score { font-weight: 700; color: var(--primary); text-align: center; }
+    .lb-table td.score { font-weight: 700; color: var(--primary); text-align: center; }
+    .lb-table th.score { text-align: center; }
 
     /* Edit modal */
     .modal-overlay {
@@ -467,7 +468,7 @@
       <h2 style="margin-bottom:12px;">Leaderboard</h2>
       <div class="section-card">
         <table class="lb-table">
-          <thead><tr><th class="rank">#</th><th>Team</th><th class="score" style="width:60px;">Puzzles</th><th class="score" style="width:50px;">Eggs</th><th class="score" style="width:60px;">Bonus</th><th class="score" style="width:60px;">Total</th></tr></thead>
+          <thead><tr><th class="rank">#</th><th>Team</th><th class="score" style="width:70px;">Puzzles<br><span style="font-weight:400;font-size:.7rem;color:rgba(255,255,255,.85);">5 pts ea</span></th><th class="score" style="width:60px;">Eggs<br><span style="font-weight:400;font-size:.7rem;color:rgba(255,255,255,.85);">10 pts ea</span></th><th class="score" style="width:65px;">Bonus<br><span style="font-weight:400;font-size:.7rem;color:rgba(255,255,255,.85);">10 pts ea</span></th><th class="score" style="width:60px;">Total</th></tr></thead>
           <tbody id="admin-lb-body"></tbody>
         </table>
       </div>
@@ -485,7 +486,13 @@
     </div>
     <div class="form-group">
       <label>Description</label>
-      <textarea id="edit-desc"></textarea>
+      <textarea id="edit-desc" rows="6" placeholder="Use &lt;br&gt; for line breaks, &lt;b&gt;bold&lt;/b&gt;, &lt;i&gt;italic&lt;/i&gt;"></textarea>
+    </div>
+    <div class="form-group">
+      <label>Puzzle Image</label>
+      <div id="edit-image-preview" style="margin-bottom:8px;"></div>
+      <input type="file" id="edit-image-file" accept="image/*" style="display:block;width:100%;">
+      <input type="hidden" id="edit-image-url">
     </div>
     <div class="form-group">
       <label>Video URL (shown after solve)</label>
@@ -598,6 +605,8 @@
     if (subFilter === 'eggs') return loadEggSubmissions(cont);
     if (subFilter === 'bonus-subs') return loadBonusSubmissions(cont);
 
+    if (subFilter === 'pending') return loadAllPending(cont);
+
     const res = await fetch('/api/admin/submissions', { headers: headers() });
     let subs = await res.json();
 
@@ -610,7 +619,12 @@
       return;
     }
 
-    cont.innerHTML = subs.map(s => `
+    cont.innerHTML = subs.map(s => renderPuzzleSubCard(s)).join('');
+    bindPuzzleReviewBtns(cont);
+  }
+
+  function renderPuzzleSubCard(s) {
+    return `
       <div class="sub-card" data-id="${s.id}">
         <div class="sub-header">
           <div>
@@ -618,7 +632,10 @@
             <span style="margin:0 6px;color:var(--text-light);">→</span>
             <span class="puzzle-label">${s.puzzle_title}</span>
           </div>
-          <span class="status-badge ${s.status}">${s.status}</span>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <span style="font-size:.7rem;font-weight:600;padding:2px 8px;border-radius:10px;background:#ede9fe;color:#5b21b6;">Puzzle Answer</span>
+            <span class="status-badge ${s.status}">${s.status}</span>
+          </div>
         </div>
         <div class="answer-text">${s.answer}</div>
         <div class="meta">by ${s.player_name} · ${new Date(s.created_at).toLocaleString()}</div>
@@ -631,26 +648,189 @@
           </div>
         ` : ''}
       </div>
-    `).join('');
+    `;
+  }
 
+  function bindPuzzleReviewBtns(cont) {
     cont.querySelectorAll('.review-btn').forEach(btn => {
       btn.addEventListener('click', async () => {
         const id = btn.dataset.id;
         const status = btn.dataset.status;
         const card = btn.closest('.sub-card');
         const reply = card.querySelector('.reply-input')?.value || '';
-
         btn.disabled = true;
         try {
           await fetch(`/api/admin/submissions/${id}/review`, {
-            method: 'POST',
-            headers: headers(),
+            method: 'POST', headers: headers(),
             body: JSON.stringify({ status, reply })
           });
           loadSubmissions();
-        } catch {
-          btn.disabled = false;
-        }
+        } catch { btn.disabled = false; }
+      });
+    });
+  }
+
+  async function loadAllPending(cont) {
+    const res = await fetch('/api/admin/all-pending', { headers: headers() });
+    const data = await res.json();
+
+    const items = [];
+    data.submissions.forEach(s => items.push({ ...s, _type: 'puzzle' }));
+    data.egg_submissions.forEach(s => items.push({ ...s, _type: 'egg' }));
+    data.hint_requests.forEach(s => items.push({ ...s, _type: 'hint' }));
+    data.bonus_submissions.forEach(s => items.push({ ...s, _type: 'bonus' }));
+    items.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+    if (items.length === 0) {
+      cont.innerHTML = '<p style="color:var(--text-light);text-align:center;padding:32px;">No pending items — you\'re all caught up!</p>';
+      return;
+    }
+
+    cont.innerHTML = items.map(item => {
+      if (item._type === 'puzzle') return renderPuzzleSubCard(item);
+      if (item._type === 'egg') return renderEggCard(item);
+      if (item._type === 'hint') return renderHintCard(item);
+      if (item._type === 'bonus') return renderBonusSubCard(item);
+    }).join('');
+
+    bindPuzzleReviewBtns(cont);
+    bindEggReviewBtns(cont);
+    bindHintReplyBtns(cont);
+    bindBonusReviewBtns(cont);
+  }
+
+  function renderEggCard(e) {
+    return `
+      <div class="sub-card" data-id="${e.id}">
+        <div class="sub-header">
+          <div>
+            <span class="team-label">${e.team_name}</span>
+            <span style="margin:0 6px;color:var(--text-light);">→</span>
+            <span class="puzzle-label">${e.puzzle_title}</span>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <span style="font-size:.7rem;font-weight:600;padding:2px 8px;border-radius:10px;background:#fef3c7;color:#92400e;">Egg Find</span>
+            <span class="status-badge ${e.status}">${e.status}</span>
+          </div>
+        </div>
+        <img src="${e.photo_url}" class="egg-thumb" onclick="window.open('${e.photo_url}','_blank')" alt="Egg photo">
+        <div class="meta" style="margin-top:6px;">by ${e.player_name} · ${new Date(e.created_at).toLocaleString()}</div>
+        ${e.status === 'pending' ? `
+          <div class="actions">
+            <input type="text" class="reply-input" placeholder="Reply (optional)">
+            <button class="btn btn-sm btn-green egg-review-btn" data-id="${e.id}" data-status="accepted">✓ Accept (+10 pts)</button>
+            <button class="btn btn-sm btn-red egg-review-btn" data-id="${e.id}" data-status="rejected">✗ Reject</button>
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  function renderHintCard(h) {
+    return `
+      <div class="hint-request-card" data-id="${h.id}">
+        <div class="sub-header" style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;">
+          <div>
+            <span class="team-label" style="font-weight:700;color:var(--primary);">${h.team_name}</span>
+            <span style="margin-left:8px;font-size:.85rem;color:var(--text-light);">by ${h.player_name}</span>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <span class="hint-badge">Hint Request</span>
+            <span class="status-badge ${h.status}">${h.status}</span>
+          </div>
+        </div>
+        <div class="answer-text" style="margin:10px 0;">${h.message}</div>
+        <div class="meta" style="font-size:.8rem;color:var(--text-light);">${new Date(h.created_at).toLocaleString()}</div>
+        <div class="actions" style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center;">
+          <input type="text" class="hint-reply-input" placeholder="Type your hint reply..." style="flex:1;min-width:180px;">
+          <button class="btn btn-sm btn-green hint-reply-btn" data-id="${h.id}">Send Reply</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderBonusSubCard(s) {
+    return `
+      <div class="sub-card" data-id="${s.id}">
+        <div class="sub-header">
+          <div>
+            <span class="team-label">${s.team_name}</span>
+            <span style="margin:0 6px;color:var(--text-light);">→</span>
+            <span class="puzzle-label">${s.challenge_title}</span>
+            <span style="font-size:.8rem;color:var(--accent);margin-left:6px;">(${s.points} pts)</span>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <span style="font-size:.7rem;font-weight:600;padding:2px 8px;border-radius:10px;background:#dbeafe;color:#1e40af;">Bonus</span>
+            <span class="status-badge ${s.status}">${s.status}</span>
+          </div>
+        </div>
+        ${s.photo_url ? `<img src="${s.photo_url}" class="egg-thumb" onclick="window.open('${s.photo_url}','_blank')" alt="Bonus photo">` : ''}
+        ${s.message ? `<div class="answer-text">${s.message}</div>` : ''}
+        <div class="meta" style="margin-top:6px;">by ${s.player_name} · ${new Date(s.created_at).toLocaleString()}</div>
+        ${s.status === 'pending' ? `
+          <div class="actions">
+            <input type="text" class="reply-input" placeholder="Reply (optional)">
+            <button class="btn btn-sm btn-green bonus-review-btn" data-id="${s.id}" data-status="accepted">✓ Accept</button>
+            <button class="btn btn-sm btn-red bonus-review-btn" data-id="${s.id}" data-status="rejected">✗ Reject</button>
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  function bindEggReviewBtns(cont) {
+    cont.querySelectorAll('.egg-review-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.id;
+        const status = btn.dataset.status;
+        const card = btn.closest('.sub-card');
+        const reply = card.querySelector('.reply-input')?.value || '';
+        btn.disabled = true;
+        try {
+          await fetch(`/api/admin/egg-submissions/${id}/review`, {
+            method: 'POST', headers: headers(),
+            body: JSON.stringify({ status, reply })
+          });
+          loadSubmissions();
+        } catch { btn.disabled = false; }
+      });
+    });
+  }
+
+  function bindHintReplyBtns(cont) {
+    cont.querySelectorAll('.hint-reply-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.id;
+        const card = btn.closest('.hint-request-card');
+        const reply = card.querySelector('.hint-reply-input')?.value?.trim();
+        if (!reply) return;
+        btn.disabled = true;
+        try {
+          await fetch(`/api/admin/hints/${id}/reply`, {
+            method: 'POST', headers: headers(),
+            body: JSON.stringify({ reply })
+          });
+          loadSubmissions();
+        } catch { btn.disabled = false; }
+      });
+    });
+  }
+
+  function bindBonusReviewBtns(cont) {
+    cont.querySelectorAll('.bonus-review-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.id;
+        const status = btn.dataset.status;
+        const card = btn.closest('.sub-card');
+        const reply = card.querySelector('.reply-input')?.value || '';
+        btn.disabled = true;
+        try {
+          await fetch(`/api/admin/bonus-submissions/${id}/review`, {
+            method: 'POST', headers: headers(),
+            body: JSON.stringify({ status, reply })
+          });
+          loadSubmissions();
+        } catch { btn.disabled = false; }
       });
     });
   }
@@ -719,17 +899,22 @@
     const puzzles = await res.json();
     const cont = $('#puzzles-list');
 
-    cont.innerHTML = puzzles.map(p => `
-      <div class="puzzle-row" data-id="${p.id}">
-        <span class="p-number">#${p.sort_order}</span>
-        <span class="p-title">${p.title}</span>
-        <label class="toggle">
-          <input type="checkbox" class="avail-toggle" data-id="${p.id}" ${p.available ? 'checked' : ''}>
-          <span class="slider"></span>
-        </label>
-        <button class="edit-puzzle-btn" data-id="${p.id}">Edit</button>
-      </div>
-    `).join('');
+    cont.innerHTML = puzzles.map(p => {
+      const eggsLeft = p.eggs_total - p.eggs_found;
+      const eggColor = eggsLeft === 0 ? 'var(--red)' : eggsLeft <= 1 ? 'var(--accent)' : 'var(--green)';
+      return `
+        <div class="puzzle-row" data-id="${p.id}">
+          <span class="p-number">#${p.sort_order}</span>
+          <span class="p-title">${p.title}</span>
+          <span style="font-size:.8rem;font-weight:600;color:${eggColor};white-space:nowrap;">🥚 ${eggsLeft}/${p.eggs_total} left</span>
+          <label class="toggle">
+            <input type="checkbox" class="avail-toggle" data-id="${p.id}" ${p.available ? 'checked' : ''}>
+            <span class="slider"></span>
+          </label>
+          <button class="edit-puzzle-btn" data-id="${p.id}">Edit</button>
+        </div>
+      `;
+    }).join('');
 
     cont.querySelectorAll('.avail-toggle').forEach(toggle => {
       toggle.addEventListener('change', async () => {
@@ -749,6 +934,11 @@
         $('#edit-title').value = p.title;
         $('#edit-desc').value = p.description || '';
         $('#edit-video').value = p.video_url || '';
+        $('#edit-image-url').value = p.image_url || '';
+        $('#edit-image-file').value = '';
+        $('#edit-image-preview').innerHTML = p.image_url
+          ? `<img src="${p.image_url}" style="max-width:100%;max-height:200px;border-radius:8px;">`
+          : '<span style="color:var(--text-light);font-size:.85rem;">No image yet</span>';
         $('#edit-puzzle-modal').classList.add('open');
       });
     });
@@ -756,18 +946,38 @@
 
   $('#btn-save-puzzle').addEventListener('click', async () => {
     if (!editingPuzzleId) return;
-    await fetch(`/api/admin/puzzles/${editingPuzzleId}`, {
-      method: 'PUT',
-      headers: headers(),
-      body: JSON.stringify({
-        title: $('#edit-title').value,
-        description: $('#edit-desc').value,
-        video_url: $('#edit-video').value
-      })
-    });
-    $('#edit-puzzle-modal').classList.remove('open');
-    editingPuzzleId = null;
-    loadPuzzles();
+    const saveBtn = $('#btn-save-puzzle');
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Saving...';
+
+    try {
+      let imageUrl = $('#edit-image-url').value;
+      const fileInput = $('#edit-image-file');
+      if (fileInput.files.length) {
+        const formData = new FormData();
+        formData.append('photo', fileInput.files[0]);
+        const uploadRes = await fetch('/api/upload', { method: 'POST', body: formData });
+        const uploadData = await uploadRes.json();
+        if (uploadRes.ok) imageUrl = uploadData.url;
+      }
+
+      await fetch(`/api/admin/puzzles/${editingPuzzleId}`, {
+        method: 'PUT',
+        headers: headers(),
+        body: JSON.stringify({
+          title: $('#edit-title').value,
+          description: $('#edit-desc').value,
+          video_url: $('#edit-video').value,
+          image_url: imageUrl
+        })
+      });
+      $('#edit-puzzle-modal').classList.remove('open');
+      editingPuzzleId = null;
+      loadPuzzles();
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Save';
+    }
   });
 
   $('#btn-cancel-puzzle').addEventListener('click', () => {
@@ -927,7 +1137,7 @@
   });
 
   socket.on('new-hint-request', () => {
-    if (subFilter === 'hints') loadSubmissions();
+    if (subFilter === 'hints' || subFilter === 'pending') loadSubmissions();
     try { $('#ping-sound').play(); } catch {}
   });
 
@@ -939,12 +1149,12 @@
   });
 
   socket.on('new-egg-submission', () => {
-    if (subFilter === 'eggs') loadSubmissions();
+    if (subFilter === 'eggs' || subFilter === 'pending') loadSubmissions();
     try { $('#ping-sound').play(); } catch {}
   });
 
   socket.on('new-bonus-submission', () => {
-    if (subFilter === 'bonus-subs') loadSubmissions();
+    if (subFilter === 'bonus-subs' || subFilter === 'pending') loadSubmissions();
     try { $('#ping-sound').play(); } catch {}
   });
 

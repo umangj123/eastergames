@@ -46,8 +46,13 @@ async function initDb() {
       description TEXT DEFAULT '',
       available INTEGER DEFAULT 0,
       video_url TEXT DEFAULT '',
+      image_url TEXT DEFAULT '',
       sort_order INTEGER DEFAULT 0
     );
+    DO $$ BEGIN
+      ALTER TABLE puzzles ADD COLUMN IF NOT EXISTS image_url TEXT DEFAULT '';
+    EXCEPTION WHEN duplicate_column THEN NULL;
+    END $$;
 
     CREATE TABLE IF NOT EXISTS submissions (
       id TEXT PRIMARY KEY,
@@ -137,6 +142,7 @@ const MAX_TEAM_SIZE = 5;
 const MAX_HINTS_PER_TEAM = 3;
 const POINTS_PER_PUZZLE = 5;
 const POINTS_PER_EGG = 10;
+const EGGS_PER_PUZZLE = 3;
 
 // ─── Helper ──────────────────────────────────────────────────────────────────
 
@@ -277,10 +283,17 @@ app.get('/api/team/:teamId/members', async (req, res) => {
 
 app.get('/api/team/:teamId/puzzles', async (req, res) => {
   const { rows } = await pool.query(`
-    SELECT p.id, p.title, p.description, p.available, p.video_url,
-           CASE WHEN sp.team_id IS NOT NULL THEN 1 ELSE 0 END AS solved
+    SELECT p.id, p.title, p.description, p.available, p.video_url, p.image_url,
+           CASE WHEN sp.team_id IS NOT NULL THEN 1 ELSE 0 END AS solved,
+           COALESCE(ec.found, 0)::int AS eggs_found,
+           ${EGGS_PER_PUZZLE} AS eggs_total
     FROM puzzles p
     LEFT JOIN solved_puzzles sp ON sp.puzzle_id = p.id AND sp.team_id = $1
+    LEFT JOIN (
+      SELECT puzzle_id, COUNT(*)::int AS found
+      FROM egg_submissions WHERE status = 'accepted'
+      GROUP BY puzzle_id
+    ) ec ON ec.puzzle_id = p.id
     ORDER BY p.sort_order
   `, [req.params.teamId]);
   res.json(rows);
@@ -448,29 +461,76 @@ function adminAuth(req, res, next) {
 }
 
 app.get('/api/admin/puzzles', adminAuth, async (_req, res) => {
-  const { rows } = await pool.query('SELECT * FROM puzzles ORDER BY sort_order');
+  const { rows } = await pool.query(`
+    SELECT p.*,
+           COALESCE(ec.found, 0)::int AS eggs_found,
+           ${EGGS_PER_PUZZLE} AS eggs_total
+    FROM puzzles p
+    LEFT JOIN (
+      SELECT puzzle_id, COUNT(*)::int AS found
+      FROM egg_submissions WHERE status = 'accepted'
+      GROUP BY puzzle_id
+    ) ec ON ec.puzzle_id = p.id
+    ORDER BY p.sort_order
+  `);
   res.json(rows);
 });
 
 app.put('/api/admin/puzzles/:id', adminAuth, async (req, res) => {
-  const { title, description, available, video_url } = req.body;
+  const { title, description, available, video_url, image_url } = req.body;
   const puzzleRes = await pool.query('SELECT * FROM puzzles WHERE id = $1', [req.params.id]);
   const puzzle = puzzleRes.rows[0];
   if (!puzzle) return res.status(404).json({ message: 'Not found.' });
 
   await pool.query(
-    'UPDATE puzzles SET title = $1, description = $2, available = $3, video_url = $4 WHERE id = $5',
+    'UPDATE puzzles SET title = $1, description = $2, available = $3, video_url = $4, image_url = $5 WHERE id = $6',
     [
       title ?? puzzle.title,
       description ?? puzzle.description,
       available !== undefined ? (available ? 1 : 0) : puzzle.available,
       video_url ?? puzzle.video_url,
+      image_url ?? puzzle.image_url,
       req.params.id
     ]
   );
 
   io.emit('puzzles-updated');
   res.json({ success: true });
+});
+
+app.get('/api/admin/all-pending', adminAuth, async (_req, res) => {
+  const [subs, eggs, hints, bonuses] = await Promise.all([
+    pool.query(`
+      SELECT s.*, t.name AS team_name, p.title AS puzzle_title, pl.name AS player_name
+      FROM submissions s JOIN teams t ON t.id = s.team_id
+      JOIN puzzles p ON p.id = s.puzzle_id JOIN players pl ON pl.id = s.player_id
+      WHERE s.status = 'pending' ORDER BY s.created_at DESC
+    `),
+    pool.query(`
+      SELECT e.*, t.name AS team_name, p.title AS puzzle_title, pl.name AS player_name
+      FROM egg_submissions e JOIN teams t ON t.id = e.team_id
+      JOIN puzzles p ON p.id = e.puzzle_id JOIN players pl ON pl.id = e.player_id
+      WHERE e.status = 'pending' ORDER BY e.created_at DESC
+    `),
+    pool.query(`
+      SELECT h.*, t.name AS team_name, pl.name AS player_name
+      FROM hint_requests h JOIN teams t ON t.id = h.team_id
+      JOIN players pl ON pl.id = h.player_id
+      WHERE h.status = 'pending' ORDER BY h.created_at DESC
+    `),
+    pool.query(`
+      SELECT bs.*, t.name AS team_name, bc.title AS challenge_title, bc.points, pl.name AS player_name
+      FROM bonus_submissions bs JOIN teams t ON t.id = bs.team_id
+      JOIN bonus_challenges bc ON bc.id = bs.challenge_id JOIN players pl ON pl.id = bs.player_id
+      WHERE bs.status = 'pending' ORDER BY bs.created_at DESC
+    `)
+  ]);
+  res.json({
+    submissions: subs.rows,
+    egg_submissions: eggs.rows,
+    hint_requests: hints.rows,
+    bonus_submissions: bonuses.rows
+  });
 });
 
 app.get('/api/admin/submissions', adminAuth, async (_req, res) => {
@@ -548,6 +608,7 @@ app.post('/api/admin/egg-submissions/:id/review', adminAuth, async (req, res) =>
   if (status === 'accepted') await broadcastLeaderboard();
 
   io.emit('egg-reviewed', { id: req.params.id, teamId: egg.team_id, puzzleId: egg.puzzle_id, status });
+  if (status === 'accepted') io.emit('puzzles-updated');
   res.json({ success: true });
 });
 

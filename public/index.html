@@ -269,7 +269,8 @@
     }
     .lb-table tr:nth-child(even) { background: #f9fafb; }
     .lb-table .rank { font-weight: 700; color: var(--accent); width: 50px; }
-    .lb-table .score { font-weight: 700; color: var(--primary); text-align: center; width: 80px; }
+    .lb-table td.score { font-weight: 700; color: var(--primary); text-align: center; width: 80px; }
+    .lb-table th.score { text-align: center; }
 
     .members-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
     .member-chip {
@@ -439,7 +440,7 @@
   </div>
   <div class="tab-content" id="tab-leaderboard" style="display:none;">
     <table class="lb-table">
-      <thead><tr><th class="rank">#</th><th>Team</th><th class="score" style="width:60px;">Puzzles</th><th class="score" style="width:50px;">Eggs</th><th class="score" style="width:60px;">Bonus</th><th class="score" style="width:60px;">Total</th></tr></thead>
+      <thead><tr><th class="rank">#</th><th>Team</th><th class="score" style="width:70px;">Puzzles<br><span style="font-weight:400;font-size:.7rem;color:rgba(255,255,255,.85);">5 pts ea</span></th><th class="score" style="width:60px;">Eggs<br><span style="font-weight:400;font-size:.7rem;color:rgba(255,255,255,.85);">10 pts ea</span></th><th class="score" style="width:65px;">Bonus<br><span style="font-weight:400;font-size:.7rem;color:rgba(255,255,255,.85);">10 pts ea</span></th><th class="score" style="width:60px;">Total</th></tr></thead>
       <tbody id="lb-body"></tbody>
     </table>
   </div>
@@ -451,6 +452,7 @@
     <button class="modal-close" id="modal-close">&times;</button>
     <h2 id="modal-title"></h2>
     <p id="modal-desc" style="color:var(--text-light); margin-top:8px;"></p>
+    <div id="modal-image" style="display:none;margin-top:12px;"></div>
     <div id="modal-video" style="display:none;"></div>
     <div id="modal-submit-area" style="margin-top:20px;">
       <input type="text" id="modal-answer" placeholder="Your answer...">
@@ -472,7 +474,7 @@
     <p id="bonus-modal-points" style="font-weight:600;color:var(--accent);margin-top:8px;"></p>
     <div id="bonus-submit-area" style="margin-top:20px;">
       <label style="font-weight:600;font-size:.9rem;display:block;margin-bottom:6px;">Upload a photo (optional)</label>
-      <input type="file" id="bonus-photo" accept="image/*" style="margin-bottom:10px;">
+      <input type="file" id="bonus-photo" accept="image/*" capture="environment" style="margin-bottom:10px;display:block;width:100%;">
       <label style="font-weight:600;font-size:.9rem;display:block;margin-bottom:6px;">Description</label>
       <textarea id="bonus-message" style="width:100%;padding:12px;border:2px solid var(--border);border-radius:12px;font-family:inherit;font-size:.95rem;min-height:60px;resize:vertical;outline:none;" placeholder="Describe your submission..."></textarea>
       <div class="spacer"></div>
@@ -682,12 +684,17 @@
       else if (p.available) { statusClass = 's-available'; statusText = 'Available'; }
       else { statusClass = 's-locked'; statusText = 'Locked'; }
 
+      const eggsLeft = p.eggs_total - p.eggs_found;
+      const eggLabel = eggsLeft === 0 ? 'All eggs found' : `🥚 ${eggsLeft} egg${eggsLeft !== 1 ? 's' : ''} left`;
+      const eggColor = eggsLeft === 0 ? 'var(--red)' : 'var(--green)';
+
       return `
         <div class="puzzle-card ${p.solved ? 'solved' : ''} ${!p.available && !p.solved ? 'unavailable' : ''}"
              data-id="${p.id}" data-available="${p.available}" data-solved="${p.solved}">
           <div class="puzzle-number">${p.id}</div>
           <div class="puzzle-title" style="font-size:.85rem;font-weight:500;margin-top:4px;">${p.title}</div>
           <span class="puzzle-status ${statusClass}">${statusText}</span>
+          ${p.available || p.solved ? `<div style="font-size:.7rem;font-weight:600;color:${eggColor};margin-top:4px;">${eggLabel}</div>` : ''}
         </div>
       `;
     }).join('');
@@ -728,7 +735,15 @@
     if (!puzzle) return;
 
     $('#modal-title').textContent = puzzle.title;
-    $('#modal-desc').textContent = puzzle.description || 'Solve this puzzle and submit your answer below.';
+    $('#modal-desc').innerHTML = puzzle.description || 'Solve this puzzle and submit your answer below.';
+
+    if (puzzle.image_url) {
+      $('#modal-image').style.display = 'block';
+      $('#modal-image').innerHTML = `<img src="${puzzle.image_url}" style="max-width:100%;border-radius:10px;cursor:pointer;" onclick="window.open('${puzzle.image_url}','_blank')">`;
+    } else {
+      $('#modal-image').style.display = 'none';
+      $('#modal-image').innerHTML = '';
+    }
 
     if (puzzle.solved && puzzle.video_url) {
       $('#modal-video').style.display = 'block';
@@ -942,6 +957,9 @@
   // ── Egg Upload ──────────────────────────────────────────────────────────
   async function loadEggArea(puzzleId) {
     const area = $('#modal-egg-area');
+    const puzzle = puzzlesData.find(p => p.id === puzzleId);
+    const eggsLeft = puzzle ? (puzzle.eggs_total - puzzle.eggs_found) : 0;
+
     const res = await fetch(`/api/team/${state.teamId}/egg-submissions`);
     const subs = await res.json();
     const existing = subs.find(s => s.puzzle_id === puzzleId);
@@ -957,6 +975,14 @@
             Status: ${existing.status.charAt(0).toUpperCase() + existing.status.slice(1)}
           </p>
           ${existing.host_reply ? `<p style="color:var(--text-light);font-size:.85rem;margin-top:4px;">Host: ${existing.host_reply}</p>` : ''}
+          <p style="font-size:.8rem;color:var(--text-light);margin-top:8px;">🥚 ${eggsLeft} of ${puzzle?.eggs_total || 3} eggs remaining for this puzzle</p>
+        </div>
+      `;
+    } else if (eggsLeft <= 0) {
+      area.style.display = 'block';
+      area.innerHTML = `
+        <div style="border:2px solid var(--border);border-radius:12px;padding:16px;background:var(--bg);text-align:center;">
+          <p style="font-weight:600;color:var(--red);">All eggs for this puzzle have been found!</p>
         </div>
       `;
     } else {
@@ -964,7 +990,8 @@
       area.innerHTML = `
         <div style="border:2px solid var(--border);border-radius:12px;padding:16px;background:var(--bg);">
           <h3 style="font-size:.95rem;">Found the Easter Egg? Upload a photo! (+10 pts)</h3>
-          <input type="file" id="egg-photo-input" accept="image/*" style="margin:10px 0;">
+          <p style="font-size:.8rem;color:var(--text-light);margin:4px 0 8px;">🥚 ${eggsLeft} of ${puzzle.eggs_total} eggs remaining</p>
+          <input type="file" id="egg-photo-input" accept="image/*" capture="environment" style="margin:10px 0;display:block;width:100%;">
           <button class="btn btn-accent" id="btn-upload-egg" style="font-size:.85rem;">Submit Egg Photo</button>
           <div id="egg-upload-msg" class="success-msg" style="display:none;"></div>
         </div>

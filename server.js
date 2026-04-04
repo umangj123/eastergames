@@ -86,12 +86,14 @@ async function initDb() {
   if (parseInt(rows[0].c) === 0) {
     const values = [];
     const placeholders = [];
-    for (let i = 1; i <= 12; i++) {
+    for (let i = 1; i <= 6; i++) {
       placeholders.push(`($${(i - 1) * 2 + 1}, $${(i - 1) * 2 + 2})`);
       values.push(`Puzzle ${i}`, i);
     }
     await pool.query(`INSERT INTO puzzles (title, sort_order) VALUES ${placeholders.join(', ')}`, values);
   }
+
+  await pool.query('DELETE FROM puzzles WHERE sort_order > 6');
 }
 
 const ADMIN_SECRET = process.env.ADMIN_SECRET || 'easteradmin2026';

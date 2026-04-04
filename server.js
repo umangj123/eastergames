@@ -759,6 +759,26 @@ app.post('/api/admin/hints/:id/reply', adminAuth, async (req, res) => {
   res.json({ success: true });
 });
 
+app.delete('/api/admin/players/:id', adminAuth, async (req, res) => {
+  const playerRes = await pool.query('SELECT * FROM players WHERE id = $1', [req.params.id]);
+  const player = playerRes.rows[0];
+  if (!player) return res.status(404).json({ message: 'Player not found.' });
+
+  await pool.query('DELETE FROM hint_requests WHERE player_id = $1', [req.params.id]);
+  await pool.query('DELETE FROM submissions WHERE player_id = $1', [req.params.id]);
+  await pool.query('DELETE FROM egg_submissions WHERE player_id = $1', [req.params.id]);
+  await pool.query('DELETE FROM bonus_submissions WHERE player_id = $1', [req.params.id]);
+  await pool.query('DELETE FROM players WHERE id = $1', [req.params.id]);
+
+  const countRes = await pool.query('SELECT COUNT(*)::int AS c FROM players WHERE team_id = $1', [player.team_id]);
+  if (countRes.rows[0].c < 5) {
+    await pool.query('UPDATE teams SET locked = 0 WHERE id = $1', [player.team_id]);
+  }
+
+  io.emit('teams-updated');
+  res.json({ success: true });
+});
+
 app.put('/api/admin/teams/:id/lock', adminAuth, async (req, res) => {
   const { locked } = req.body;
   await pool.query('UPDATE teams SET locked = $1 WHERE id = $2', [locked ? 1 : 0, req.params.id]);

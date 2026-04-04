@@ -1041,11 +1041,15 @@
               <tr style="border-bottom:1px solid var(--border);">
                 <th style="text-align:left;padding:6px 8px;font-weight:600;">Name</th>
                 <th style="text-align:left;padding:6px 8px;font-weight:600;">Phone</th>
+                <th style="text-align:right;padding:6px 8px;"></th>
               </tr>
               ${members.map(m => `
                 <tr style="border-bottom:1px solid var(--border);">
                   <td style="padding:6px 8px;">${m.name}</td>
                   <td style="padding:6px 8px;"><a href="tel:${m.phone}" style="color:var(--primary);">${m.phone}</a></td>
+                  <td style="padding:6px 8px;text-align:right;">
+                    <button class="btn btn-sm btn-red remove-player-btn" data-id="${m.id}" data-name="${m.name}" style="padding:4px 10px;font-size:.75rem;">Remove</button>
+                  </td>
                 </tr>
               `).join('')}
             </table>
@@ -1053,6 +1057,15 @@
         }
         detail.style.display = 'block';
         btn.textContent = 'Hide Members';
+
+        detail.querySelectorAll('.remove-player-btn').forEach(rbtn => {
+          rbtn.addEventListener('click', async () => {
+            if (!confirm(`Remove ${rbtn.dataset.name} from this team? Their submissions will also be deleted.`)) return;
+            rbtn.disabled = true;
+            await fetch(`/api/admin/players/${rbtn.dataset.id}`, { method: 'DELETE', headers: headers() });
+            loadTeams();
+          });
+        });
       });
     });
   }

@@ -5,10 +5,13 @@ const { Server } = require('socket.io');
 const { Pool } = require('pg');
 const path = require('path');
 const { v4: uuidv4 } = require('uuid');
+const cloudinary = require('cloudinary').v2;
+const multer = require('multer');
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
@@ -80,6 +83,38 @@ async function initDb() {
       status TEXT DEFAULT 'pending',
       created_at TIMESTAMPTZ DEFAULT NOW()
     );
+
+    CREATE TABLE IF NOT EXISTS egg_submissions (
+      id TEXT PRIMARY KEY,
+      team_id TEXT NOT NULL REFERENCES teams(id),
+      player_id TEXT NOT NULL REFERENCES players(id),
+      puzzle_id INTEGER NOT NULL REFERENCES puzzles(id),
+      photo_url TEXT NOT NULL,
+      status TEXT DEFAULT 'pending',
+      host_reply TEXT DEFAULT '',
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS bonus_challenges (
+      id SERIAL PRIMARY KEY,
+      title TEXT NOT NULL,
+      description TEXT DEFAULT '',
+      available INTEGER DEFAULT 0,
+      points INTEGER DEFAULT 10,
+      sort_order INTEGER DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS bonus_submissions (
+      id TEXT PRIMARY KEY,
+      team_id TEXT NOT NULL REFERENCES teams(id),
+      player_id TEXT NOT NULL REFERENCES players(id),
+      challenge_id INTEGER NOT NULL REFERENCES bonus_challenges(id),
+      photo_url TEXT DEFAULT '',
+      message TEXT DEFAULT '',
+      status TEXT DEFAULT 'pending',
+      host_reply TEXT DEFAULT '',
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    );
   `);
 
   const { rows } = await pool.query('SELECT COUNT(*) AS c FROM puzzles');
@@ -101,17 +136,32 @@ const ENTRY_CODE = process.env.ENTRY_CODE || 'easter';
 const MAX_TEAM_SIZE = 5;
 const MAX_HINTS_PER_TEAM = 3;
 const POINTS_PER_PUZZLE = 5;
+const POINTS_PER_EGG = 10;
 
 // ─── Helper ──────────────────────────────────────────────────────────────────
 
 async function getLeaderboard() {
   const { rows } = await pool.query(`
-    SELECT t.id, t.name,
-           COUNT(sp.puzzle_id)::int AS solved,
-           (COUNT(sp.puzzle_id) * ${POINTS_PER_PUZZLE})::int AS score
+    SELECT
+      t.id, t.name,
+      COALESCE(sp.puzzle_count, 0)::int AS puzzles_solved,
+      COALESCE(eg.egg_count, 0)::int AS eggs_found,
+      COALESCE(bn.bonus_pts, 0)::int AS bonus_points,
+      (COALESCE(sp.puzzle_count, 0) * ${POINTS_PER_PUZZLE}
+       + COALESCE(eg.egg_count, 0) * ${POINTS_PER_EGG}
+       + COALESCE(bn.bonus_pts, 0))::int AS score
     FROM teams t
-    LEFT JOIN solved_puzzles sp ON sp.team_id = t.id
-    GROUP BY t.id
+    LEFT JOIN (
+      SELECT team_id, COUNT(*)::int AS puzzle_count FROM solved_puzzles GROUP BY team_id
+    ) sp ON sp.team_id = t.id
+    LEFT JOIN (
+      SELECT team_id, COUNT(*)::int AS egg_count FROM egg_submissions WHERE status = 'accepted' GROUP BY team_id
+    ) eg ON eg.team_id = t.id
+    LEFT JOIN (
+      SELECT bs.team_id, SUM(bc.points)::int AS bonus_pts
+      FROM bonus_submissions bs JOIN bonus_challenges bc ON bc.id = bs.challenge_id
+      WHERE bs.status = 'accepted' GROUP BY bs.team_id
+    ) bn ON bn.team_id = t.id
     ORDER BY score DESC, t.created_at ASC
   `);
   return rows;
@@ -120,6 +170,25 @@ async function getLeaderboard() {
 async function broadcastLeaderboard() {
   io.emit('leaderboard', await getLeaderboard());
 }
+
+// ─── Upload ──────────────────────────────────────────────────────────────────
+
+app.post('/api/upload', upload.single('photo'), async (req, res) => {
+  if (!req.file) return res.status(400).json({ message: 'No file provided.' });
+
+  try {
+    const b64 = req.file.buffer.toString('base64');
+    const dataUri = `data:${req.file.mimetype};base64,${b64}`;
+    const result = await cloudinary.uploader.upload(dataUri, {
+      folder: 'eastergames',
+      resource_type: 'image'
+    });
+    res.json({ url: result.secure_url });
+  } catch (err) {
+    console.error('Upload error:', err);
+    res.status(500).json({ message: 'Upload failed.' });
+  }
+});
 
 // ─── Player API ──────────────────────────────────────────────────────────────
 
@@ -298,6 +367,78 @@ app.post('/api/hint', async (req, res) => {
   res.json({ id, remaining: MAX_HINTS_PER_TEAM - used - 1, message: 'Hint request sent! The host will reply soon.' });
 });
 
+// ─── Egg Submissions ─────────────────────────────────────────────────────────
+
+app.post('/api/egg-submit', async (req, res) => {
+  const { teamId, puzzleId, playerId, photoUrl } = req.body;
+  if (!photoUrl) return res.status(400).json({ message: 'Photo is required.' });
+
+  const solvedRes = await pool.query('SELECT 1 FROM solved_puzzles WHERE team_id = $1 AND puzzle_id = $2', [teamId, puzzleId]);
+  if (!solvedRes.rows.length) return res.status(400).json({ message: 'You must solve the puzzle first.' });
+
+  const existingRes = await pool.query(
+    "SELECT 1 FROM egg_submissions WHERE team_id = $1 AND puzzle_id = $2 AND status IN ('pending', 'accepted')", [teamId, puzzleId]
+  );
+  if (existingRes.rows.length) return res.status(400).json({ message: 'Egg submission already sent for this puzzle.' });
+
+  const id = uuidv4();
+  await pool.query('INSERT INTO egg_submissions (id, team_id, player_id, puzzle_id, photo_url) VALUES ($1, $2, $3, $4, $5)', [
+    id, teamId, playerId, puzzleId, photoUrl
+  ]);
+
+  io.emit('new-egg-submission', { id, teamId, puzzleId });
+  res.json({ id, message: 'Egg photo submitted! Waiting for host verification.' });
+});
+
+app.get('/api/team/:teamId/egg-submissions', async (req, res) => {
+  const { rows } = await pool.query(`
+    SELECT e.*, p.title AS puzzle_title, pl.name AS player_name
+    FROM egg_submissions e
+    JOIN puzzles p ON p.id = e.puzzle_id
+    JOIN players pl ON pl.id = e.player_id
+    WHERE e.team_id = $1
+    ORDER BY e.created_at DESC
+  `, [req.params.teamId]);
+  res.json(rows);
+});
+
+// ─── Bonus Challenges ────────────────────────────────────────────────────────
+
+app.get('/api/team/:teamId/bonuses', async (req, res) => {
+  const { rows } = await pool.query(`
+    SELECT bc.*,
+           CASE WHEN bs.id IS NOT NULL THEN bs.status ELSE 'none' END AS submission_status
+    FROM bonus_challenges bc
+    LEFT JOIN bonus_submissions bs ON bs.challenge_id = bc.id AND bs.team_id = $1
+      AND bs.status IN ('pending', 'accepted')
+    ORDER BY bc.sort_order
+  `, [req.params.teamId]);
+  res.json(rows);
+});
+
+app.post('/api/bonus-submit', async (req, res) => {
+  const { teamId, challengeId, playerId, photoUrl, message } = req.body;
+  if (!photoUrl && !message?.trim()) return res.status(400).json({ message: 'Photo or description is required.' });
+
+  const challengeRes = await pool.query('SELECT * FROM bonus_challenges WHERE id = $1', [challengeId]);
+  if (!challengeRes.rows.length || !challengeRes.rows[0].available) {
+    return res.status(400).json({ message: 'Challenge not available.' });
+  }
+
+  const existingRes = await pool.query(
+    "SELECT 1 FROM bonus_submissions WHERE team_id = $1 AND challenge_id = $2 AND status IN ('pending', 'accepted')", [teamId, challengeId]
+  );
+  if (existingRes.rows.length) return res.status(400).json({ message: 'Already submitted for this challenge.' });
+
+  const id = uuidv4();
+  await pool.query('INSERT INTO bonus_submissions (id, team_id, player_id, challenge_id, photo_url, message) VALUES ($1, $2, $3, $4, $5, $6)', [
+    id, teamId, playerId, challengeId, photoUrl || '', message?.trim() || ''
+  ]);
+
+  io.emit('new-bonus-submission', { id, teamId, challengeId });
+  res.json({ id, message: 'Bonus submission sent! Waiting for host review.' });
+});
+
 // ─── Admin API ───────────────────────────────────────────────────────────────
 
 function adminAuth(req, res, next) {
@@ -377,6 +518,112 @@ app.post('/api/admin/submissions/:id/review', adminAuth, async (req, res) => {
 
   res.json({ success: true });
 });
+
+// ─── Admin Egg Submissions ───────────────────────────────────────────────────
+
+app.get('/api/admin/egg-submissions', adminAuth, async (_req, res) => {
+  const { rows } = await pool.query(`
+    SELECT e.*, t.name AS team_name, p.title AS puzzle_title, pl.name AS player_name
+    FROM egg_submissions e
+    JOIN teams t ON t.id = e.team_id
+    JOIN puzzles p ON p.id = e.puzzle_id
+    JOIN players pl ON pl.id = e.player_id
+    ORDER BY e.created_at DESC
+  `);
+  res.json(rows);
+});
+
+app.post('/api/admin/egg-submissions/:id/review', adminAuth, async (req, res) => {
+  const { status, reply } = req.body;
+  if (!['accepted', 'rejected'].includes(status)) {
+    return res.status(400).json({ message: 'Status must be accepted or rejected.' });
+  }
+
+  const eggRes = await pool.query('SELECT * FROM egg_submissions WHERE id = $1', [req.params.id]);
+  const egg = eggRes.rows[0];
+  if (!egg) return res.status(404).json({ message: 'Not found.' });
+
+  await pool.query('UPDATE egg_submissions SET status = $1, host_reply = $2 WHERE id = $3', [status, reply || '', req.params.id]);
+
+  if (status === 'accepted') await broadcastLeaderboard();
+
+  io.emit('egg-reviewed', { id: req.params.id, teamId: egg.team_id, puzzleId: egg.puzzle_id, status });
+  res.json({ success: true });
+});
+
+// ─── Admin Bonus Challenges ─────────────────────────────────────────────────
+
+app.get('/api/admin/bonuses', adminAuth, async (_req, res) => {
+  const { rows } = await pool.query('SELECT * FROM bonus_challenges ORDER BY sort_order');
+  res.json(rows);
+});
+
+app.post('/api/admin/bonuses', adminAuth, async (req, res) => {
+  const { title, description, points, available } = req.body;
+  if (!title?.trim()) return res.status(400).json({ message: 'Title is required.' });
+
+  const countRes = await pool.query('SELECT COUNT(*)::int AS c FROM bonus_challenges');
+  const sortOrder = countRes.rows[0].c + 1;
+
+  const { rows } = await pool.query(
+    'INSERT INTO bonus_challenges (title, description, points, available, sort_order) VALUES ($1, $2, $3, $4, $5) RETURNING *',
+    [title.trim(), description?.trim() || '', points || 10, available ? 1 : 0, sortOrder]
+  );
+  io.emit('bonuses-updated');
+  res.json(rows[0]);
+});
+
+app.put('/api/admin/bonuses/:id', adminAuth, async (req, res) => {
+  const { title, description, points, available } = req.body;
+  const bonusRes = await pool.query('SELECT * FROM bonus_challenges WHERE id = $1', [req.params.id]);
+  const bonus = bonusRes.rows[0];
+  if (!bonus) return res.status(404).json({ message: 'Not found.' });
+
+  await pool.query(
+    'UPDATE bonus_challenges SET title = $1, description = $2, points = $3, available = $4 WHERE id = $5',
+    [
+      title ?? bonus.title,
+      description ?? bonus.description,
+      points ?? bonus.points,
+      available !== undefined ? (available ? 1 : 0) : bonus.available,
+      req.params.id
+    ]
+  );
+  io.emit('bonuses-updated');
+  res.json({ success: true });
+});
+
+app.get('/api/admin/bonus-submissions', adminAuth, async (_req, res) => {
+  const { rows } = await pool.query(`
+    SELECT bs.*, t.name AS team_name, bc.title AS challenge_title, bc.points, pl.name AS player_name
+    FROM bonus_submissions bs
+    JOIN teams t ON t.id = bs.team_id
+    JOIN bonus_challenges bc ON bc.id = bs.challenge_id
+    JOIN players pl ON pl.id = bs.player_id
+    ORDER BY bs.created_at DESC
+  `);
+  res.json(rows);
+});
+
+app.post('/api/admin/bonus-submissions/:id/review', adminAuth, async (req, res) => {
+  const { status, reply } = req.body;
+  if (!['accepted', 'rejected'].includes(status)) {
+    return res.status(400).json({ message: 'Status must be accepted or rejected.' });
+  }
+
+  const subRes = await pool.query('SELECT * FROM bonus_submissions WHERE id = $1', [req.params.id]);
+  const sub = subRes.rows[0];
+  if (!sub) return res.status(404).json({ message: 'Not found.' });
+
+  await pool.query('UPDATE bonus_submissions SET status = $1, host_reply = $2 WHERE id = $3', [status, reply || '', req.params.id]);
+
+  if (status === 'accepted') await broadcastLeaderboard();
+
+  io.emit('bonus-reviewed', { id: req.params.id, teamId: sub.team_id, challengeId: sub.challenge_id, status });
+  res.json({ success: true });
+});
+
+// ─── Admin Teams & Broadcasts ────────────────────────────────────────────────
 
 app.get('/api/admin/teams', adminAuth, async (_req, res) => {
   const { rows } = await pool.query(`
@@ -459,18 +706,22 @@ app.put('/api/admin/teams/:id/lock', adminAuth, async (req, res) => {
 
 app.post('/api/admin/reset', adminAuth, async (_req, res) => {
   await pool.query(`
+    DELETE FROM bonus_submissions;
+    DELETE FROM egg_submissions;
     DELETE FROM hint_requests;
     DELETE FROM submissions;
     DELETE FROM solved_puzzles;
     DELETE FROM broadcasts;
     DELETE FROM players;
     DELETE FROM teams;
+    DELETE FROM bonus_challenges;
     UPDATE puzzles SET available = 0, description = '', video_url = '';
   `);
   await broadcastLeaderboard();
   io.emit('teams-updated');
   io.emit('puzzles-updated');
   io.emit('broadcasts-updated');
+  io.emit('bonuses-updated');
   res.json({ success: true });
 });
 

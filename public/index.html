@@ -404,6 +404,7 @@
   <div class="tab-bar">
     <button class="active" data-tab="puzzles">Puzzles</button>
     <button data-tab="submissions">Submissions</button>
+    <button data-tab="bonuses">Bonuses</button>
     <button data-tab="hints">Hints</button>
     <button data-tab="leaderboard">Leaderboard</button>
   </div>
@@ -432,9 +433,13 @@
     </div>
     <div style="margin-top:16px;" id="hint-history"></div>
   </div>
+  <div class="tab-content" id="tab-bonuses" style="display:none;">
+    <div class="puzzle-grid" id="bonus-grid"></div>
+    <p id="no-bonuses" style="color:var(--text-light);text-align:center;padding:24px;display:none;">No bonus challenges available yet.</p>
+  </div>
   <div class="tab-content" id="tab-leaderboard" style="display:none;">
     <table class="lb-table">
-      <thead><tr><th class="rank">#</th><th>Team</th><th class="score">Points</th></tr></thead>
+      <thead><tr><th class="rank">#</th><th>Team</th><th class="score" style="width:60px;">Puzzles</th><th class="score" style="width:50px;">Eggs</th><th class="score" style="width:60px;">Bonus</th><th class="score" style="width:60px;">Total</th></tr></thead>
       <tbody id="lb-body"></tbody>
     </table>
   </div>
@@ -453,7 +458,28 @@
       <button class="btn btn-accent" id="btn-submit-answer">Submit Answer</button>
       <div id="submit-msg" class="success-msg" style="display:none;"></div>
     </div>
+    <div id="modal-egg-area" style="display:none;margin-top:16px;"></div>
     <div class="submission-history" id="modal-history"></div>
+  </div>
+</div>
+
+<!-- Bonus Detail Modal -->
+<div class="modal-overlay" id="bonus-modal">
+  <div class="modal">
+    <button class="modal-close" id="bonus-modal-close">&times;</button>
+    <h2 id="bonus-modal-title"></h2>
+    <p id="bonus-modal-desc" style="color:var(--text-light); margin-top:8px;"></p>
+    <p id="bonus-modal-points" style="font-weight:600;color:var(--accent);margin-top:8px;"></p>
+    <div id="bonus-submit-area" style="margin-top:20px;">
+      <label style="font-weight:600;font-size:.9rem;display:block;margin-bottom:6px;">Upload a photo (optional)</label>
+      <input type="file" id="bonus-photo" accept="image/*" style="margin-bottom:10px;">
+      <label style="font-weight:600;font-size:.9rem;display:block;margin-bottom:6px;">Description</label>
+      <textarea id="bonus-message" style="width:100%;padding:12px;border:2px solid var(--border);border-radius:12px;font-family:inherit;font-size:.95rem;min-height:60px;resize:vertical;outline:none;" placeholder="Describe your submission..."></textarea>
+      <div class="spacer"></div>
+      <button class="btn btn-accent" id="btn-submit-bonus">Submit</button>
+      <div id="bonus-submit-msg" class="success-msg" style="display:none;"></div>
+    </div>
+    <div id="bonus-status-area" style="display:none;margin-top:16px;"></div>
   </div>
 </div>
 
@@ -683,11 +709,12 @@
       $$('.tab-bar button').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       const tab = btn.dataset.tab;
-      ['puzzles', 'submissions', 'hints', 'leaderboard'].forEach(t => {
+      ['puzzles', 'submissions', 'bonuses', 'hints', 'leaderboard'].forEach(t => {
         $(`#tab-${t}`).style.display = t === tab ? 'block' : 'none';
       });
       if (tab === 'submissions') loadSubmissions();
       if (tab === 'puzzles') loadPuzzles();
+      if (tab === 'bonuses') loadBonuses();
       if (tab === 'hints') loadHints();
     });
   });
@@ -711,6 +738,7 @@
         </div>
       `;
       $('#modal-submit-area').style.display = 'none';
+      loadEggArea(puzzleId);
     } else if (puzzle.solved) {
       $('#modal-video').style.display = 'none';
       $('#modal-submit-area').innerHTML = `
@@ -720,7 +748,9 @@
           <p style="color:var(--text-light);font-size:.9rem;margin-top:4px;">Video clue coming soon...</p>
         </div>
       `;
+      loadEggArea(puzzleId);
     } else {
+      $('#modal-egg-area').style.display = 'none';
       $('#modal-video').style.display = 'none';
       $('#modal-submit-area').innerHTML = `
         <input type="text" id="modal-answer" placeholder="Your answer...">
@@ -837,8 +867,11 @@
     body.innerHTML = data.map((t, i) => `
       <tr>
         <td class="rank">${i + 1}</td>
-        <td>${t.name}<span style="font-size:.75rem;color:var(--text-light);margin-left:6px;">(${t.solved} solved)</span></td>
-        <td class="score">${t.score}</td>
+        <td>${t.name}</td>
+        <td class="score">${t.puzzles_solved * 5}</td>
+        <td class="score">${t.eggs_found * 10}</td>
+        <td class="score">${t.bonus_points}</td>
+        <td class="score" style="font-weight:700;">${t.score}</td>
       </tr>
     `).join('');
   }
@@ -906,6 +939,222 @@
     }
   });
 
+  // ── Egg Upload ──────────────────────────────────────────────────────────
+  async function loadEggArea(puzzleId) {
+    const area = $('#modal-egg-area');
+    const res = await fetch(`/api/team/${state.teamId}/egg-submissions`);
+    const subs = await res.json();
+    const existing = subs.find(s => s.puzzle_id === puzzleId);
+
+    if (existing) {
+      const statusColors = { pending: 'var(--accent)', accepted: 'var(--green)', rejected: 'var(--red)' };
+      area.style.display = 'block';
+      area.innerHTML = `
+        <div style="border:2px solid var(--border);border-radius:12px;padding:16px;background:var(--bg);">
+          <h3 style="font-size:.95rem;">Egg Photo Submission</h3>
+          <img src="${existing.photo_url}" style="max-width:100%;border-radius:8px;margin:10px 0;">
+          <p style="font-weight:600;color:${statusColors[existing.status] || 'var(--text)'};">
+            Status: ${existing.status.charAt(0).toUpperCase() + existing.status.slice(1)}
+          </p>
+          ${existing.host_reply ? `<p style="color:var(--text-light);font-size:.85rem;margin-top:4px;">Host: ${existing.host_reply}</p>` : ''}
+        </div>
+      `;
+    } else {
+      area.style.display = 'block';
+      area.innerHTML = `
+        <div style="border:2px solid var(--border);border-radius:12px;padding:16px;background:var(--bg);">
+          <h3 style="font-size:.95rem;">Found the Easter Egg? Upload a photo! (+10 pts)</h3>
+          <input type="file" id="egg-photo-input" accept="image/*" style="margin:10px 0;">
+          <button class="btn btn-accent" id="btn-upload-egg" style="font-size:.85rem;">Submit Egg Photo</button>
+          <div id="egg-upload-msg" class="success-msg" style="display:none;"></div>
+        </div>
+      `;
+      $('#btn-upload-egg').addEventListener('click', () => uploadEggPhoto(puzzleId));
+    }
+  }
+
+  async function uploadEggPhoto(puzzleId) {
+    const fileInput = $('#egg-photo-input');
+    if (!fileInput.files.length) {
+      const el = $('#egg-upload-msg');
+      el.textContent = 'Please select a photo.';
+      el.className = 'error-msg';
+      el.style.display = 'block';
+      setTimeout(() => el.style.display = 'none', 3000);
+      return;
+    }
+    const btn = $('#btn-upload-egg');
+    btn.disabled = true;
+    btn.textContent = 'Uploading...';
+
+    try {
+      const formData = new FormData();
+      formData.append('photo', fileInput.files[0]);
+      const uploadRes = await fetch('/api/upload', { method: 'POST', body: formData });
+      const uploadData = await uploadRes.json();
+      if (!uploadRes.ok) throw new Error(uploadData.message);
+
+      const submitRes = await fetch('/api/egg-submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ teamId: state.teamId, puzzleId, playerId: state.playerId, photoUrl: uploadData.url })
+      });
+      const submitData = await submitRes.json();
+      if (!submitRes.ok) throw new Error(submitData.message);
+
+      const el = $('#egg-upload-msg');
+      el.textContent = submitData.message;
+      el.className = 'success-msg';
+      el.style.display = 'block';
+      setTimeout(() => loadEggArea(puzzleId), 1500);
+    } catch (err) {
+      const el = $('#egg-upload-msg');
+      el.textContent = err.message || 'Upload failed.';
+      el.className = 'error-msg';
+      el.style.display = 'block';
+      btn.disabled = false;
+      btn.textContent = 'Submit Egg Photo';
+    }
+  }
+
+  // ── Bonuses Tab ────────────────────────────────────────────────────────────
+  let bonusesData = [];
+  let currentBonusId = null;
+
+  async function loadBonuses() {
+    const res = await fetch(`/api/team/${state.teamId}/bonuses`);
+    bonusesData = await res.json();
+    const available = bonusesData.filter(b => b.available);
+    const grid = $('#bonus-grid');
+    const noEl = $('#no-bonuses');
+
+    if (available.length === 0) {
+      grid.innerHTML = '';
+      noEl.style.display = 'block';
+      return;
+    }
+    noEl.style.display = 'none';
+    grid.innerHTML = available.map(b => {
+      const statusClass = b.submission_status === 'accepted' ? 'solved' : '';
+      const statusBadge = b.submission_status === 'pending' ? '<span style="position:absolute;top:8px;right:8px;background:var(--accent);color:#fff;font-size:.7rem;padding:2px 8px;border-radius:8px;">Pending</span>' :
+                          b.submission_status === 'accepted' ? '<span style="position:absolute;top:8px;right:8px;background:var(--green);color:#fff;font-size:.7rem;padding:2px 8px;border-radius:8px;">Completed</span>' : '';
+      return `
+        <div class="puzzle-card ${statusClass}" style="position:relative;cursor:pointer;" onclick="document.dispatchEvent(new CustomEvent('open-bonus',{detail:${b.id}}))">
+          ${statusBadge}
+          <div class="puzzle-num" style="background:${b.submission_status === 'accepted' ? 'var(--green)' : 'var(--accent)'};">★</div>
+          <div class="puzzle-title">${b.title}</div>
+          <div style="font-size:.8rem;color:var(--text-light);margin-top:4px;">${b.points} pts</div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  document.addEventListener('open-bonus', (e) => openBonusModal(e.detail));
+
+  function openBonusModal(challengeId) {
+    currentBonusId = challengeId;
+    const bonus = bonusesData.find(b => b.id === challengeId);
+    if (!bonus) return;
+
+    $('#bonus-modal-title').textContent = bonus.title;
+    $('#bonus-modal-desc').textContent = bonus.description || 'Complete this bonus challenge!';
+    $('#bonus-modal-points').textContent = `${bonus.points} points`;
+
+    if (bonus.submission_status === 'accepted') {
+      $('#bonus-submit-area').style.display = 'none';
+      $('#bonus-status-area').style.display = 'block';
+      $('#bonus-status-area').innerHTML = `
+        <div style="text-align:center;padding:20px;">
+          <span style="font-size:2.5rem;">🏆</span>
+          <p style="font-weight:600;color:var(--green);margin-top:8px;">Challenge Completed!</p>
+        </div>
+      `;
+    } else if (bonus.submission_status === 'pending') {
+      $('#bonus-submit-area').style.display = 'none';
+      $('#bonus-status-area').style.display = 'block';
+      $('#bonus-status-area').innerHTML = `
+        <div style="text-align:center;padding:20px;">
+          <span style="font-size:2.5rem;">⏳</span>
+          <p style="font-weight:600;color:var(--accent);margin-top:8px;">Submission Pending Review</p>
+        </div>
+      `;
+    } else {
+      $('#bonus-submit-area').style.display = 'block';
+      $('#bonus-status-area').style.display = 'none';
+      const photoInput = $('#bonus-photo');
+      const msgInput = $('#bonus-message');
+      if (photoInput) photoInput.value = '';
+      if (msgInput) msgInput.value = '';
+    }
+
+    $('#bonus-modal').classList.add('open');
+  }
+
+  $('#bonus-modal-close').addEventListener('click', () => {
+    $('#bonus-modal').classList.remove('open');
+    currentBonusId = null;
+  });
+
+  $('#bonus-modal').addEventListener('click', (e) => {
+    if (e.target === $('#bonus-modal')) {
+      $('#bonus-modal').classList.remove('open');
+      currentBonusId = null;
+    }
+  });
+
+  $('#btn-submit-bonus').addEventListener('click', async () => {
+    const photoInput = $('#bonus-photo');
+    const msg = $('#bonus-message').value.trim();
+    if (!photoInput.files.length && !msg) {
+      const el = $('#bonus-submit-msg');
+      el.textContent = 'Please upload a photo or provide a description.';
+      el.className = 'error-msg';
+      el.style.display = 'block';
+      setTimeout(() => el.style.display = 'none', 3000);
+      return;
+    }
+
+    const btn = $('#btn-submit-bonus');
+    btn.disabled = true;
+    btn.textContent = 'Submitting...';
+
+    try {
+      let photoUrl = '';
+      if (photoInput.files.length) {
+        const formData = new FormData();
+        formData.append('photo', photoInput.files[0]);
+        const uploadRes = await fetch('/api/upload', { method: 'POST', body: formData });
+        const uploadData = await uploadRes.json();
+        if (!uploadRes.ok) throw new Error(uploadData.message);
+        photoUrl = uploadData.url;
+      }
+
+      const res = await fetch('/api/bonus-submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ teamId: state.teamId, challengeId: currentBonusId, playerId: state.playerId, photoUrl, message: msg })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message);
+
+      const el = $('#bonus-submit-msg');
+      el.textContent = data.message;
+      el.className = 'success-msg';
+      el.style.display = 'block';
+      setTimeout(() => {
+        $('#bonus-modal').classList.remove('open');
+        loadBonuses();
+      }, 1500);
+    } catch (err) {
+      const el = $('#bonus-submit-msg');
+      el.textContent = err.message || 'Submission failed.';
+      el.className = 'error-msg';
+      el.style.display = 'block';
+      btn.disabled = false;
+      btn.textContent = 'Submit';
+    }
+  });
+
   // ── Leave Game ────────────────────────────────────────────────────────────
   $('#btn-leave').addEventListener('click', () => {
     if (!confirm('Leave the game? You can rejoin by refreshing if your session is still valid.')) return;
@@ -950,6 +1199,18 @@
         }
       }
     }
+  });
+
+  socket.on('egg-reviewed', (data) => {
+    if (data.teamId === state.teamId && currentPuzzleId === data.puzzleId) {
+      loadEggArea(data.puzzleId);
+    }
+  });
+
+  socket.on('bonuses-updated', () => loadBonuses());
+
+  socket.on('bonus-reviewed', (data) => {
+    if (data.teamId === state.teamId) loadBonuses();
   });
 })();
 </script>

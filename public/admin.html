@@ -339,6 +339,19 @@
       color: var(--text-light);
     }
 
+    .status-badge.accepted { background: #d1fae5; color: #065f46; }
+    .status-badge.rejected { background: #fee2e2; color: #991b1b; }
+
+    .egg-thumb {
+      width: 120px;
+      height: 90px;
+      object-fit: cover;
+      border-radius: 8px;
+      margin-top: 8px;
+      cursor: pointer;
+    }
+    .egg-thumb:hover { opacity: 0.8; }
+
     @media (max-width: 500px) {
       .header h1 { font-size: 1.1rem; }
     }
@@ -372,6 +385,7 @@
     <button class="active" data-panel="submissions">Submissions</button>
     <button data-panel="puzzles">Puzzles</button>
     <button data-panel="broadcast">Broadcast</button>
+    <button data-panel="bonuses">Bonuses</button>
     <button data-panel="teams">Teams</button>
     <button data-panel="leaderboard">Leaderboard</button>
   </div>
@@ -386,6 +400,8 @@
         <button data-filter="correct">Correct</button>
         <button data-filter="incorrect">Incorrect</button>
         <button data-filter="hints">Hint Requests</button>
+        <button data-filter="eggs">Egg Finds</button>
+        <button data-filter="bonus-subs">Bonus Subs</button>
       </div>
       <div id="submissions-list"></div>
     </div>
@@ -413,6 +429,33 @@
       <div id="broadcast-history"></div>
     </div>
 
+    <!-- Bonuses Panel -->
+    <div class="panel" id="panel-bonuses">
+      <h2 style="margin-bottom:12px;">Manage Bonus Challenges</h2>
+      <div class="section-card">
+        <h3 style="margin-bottom:10px;">Create New Challenge</h3>
+        <div class="form-group">
+          <label>Title</label>
+          <input type="text" id="new-bonus-title" placeholder="e.g. Photo with the Easter Bunny">
+        </div>
+        <div class="form-group">
+          <label>Description</label>
+          <textarea id="new-bonus-desc" placeholder="Describe the challenge..."></textarea>
+        </div>
+        <div class="form-group" style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;">
+          <div style="flex:1;min-width:100px;">
+            <label>Points</label>
+            <input type="text" id="new-bonus-points" value="10" style="width:100%;">
+          </div>
+          <button class="btn btn-accent" id="btn-create-bonus" style="width:auto;">Create</button>
+        </div>
+      </div>
+      <h3 style="margin:16px 0 8px;">Existing Challenges</h3>
+      <div class="section-card" id="bonuses-list">
+        <p style="color:var(--text-light);text-align:center;padding:16px;">No bonus challenges yet.</p>
+      </div>
+    </div>
+
     <!-- Teams Panel -->
     <div class="panel" id="panel-teams">
       <h2 style="margin-bottom:12px;">Teams</h2>
@@ -424,7 +467,7 @@
       <h2 style="margin-bottom:12px;">Leaderboard</h2>
       <div class="section-card">
         <table class="lb-table">
-          <thead><tr><th class="rank">#</th><th>Team</th><th class="score">Points</th></tr></thead>
+          <thead><tr><th class="rank">#</th><th>Team</th><th class="score" style="width:60px;">Puzzles</th><th class="score" style="width:50px;">Eggs</th><th class="score" style="width:60px;">Bonus</th><th class="score" style="width:60px;">Total</th></tr></thead>
           <tbody id="admin-lb-body"></tbody>
         </table>
       </div>
@@ -535,6 +578,7 @@
     loadPuzzles();
     loadTeams();
     loadBroadcasts();
+    loadAdminBonuses();
   }
 
   // ── Submissions ───────────────────────────────────────────────────────────
@@ -550,9 +594,9 @@
   async function loadSubmissions() {
     const cont = $('#submissions-list');
 
-    if (subFilter === 'hints') {
-      return loadHintRequests(cont);
-    }
+    if (subFilter === 'hints') return loadHintRequests(cont);
+    if (subFilter === 'eggs') return loadEggSubmissions(cont);
+    if (subFilter === 'bonus-subs') return loadBonusSubmissions(cont);
 
     const res = await fetch('/api/admin/submissions', { headers: headers() });
     let subs = await res.json();
@@ -865,8 +909,11 @@
     body.innerHTML = data.map((t, i) => `
       <tr>
         <td class="rank">${i + 1}</td>
-        <td>${t.name}<span style="font-size:.75rem;color:var(--text-light);margin-left:6px;">(${t.solved} solved)</span></td>
-        <td class="score">${t.score}</td>
+        <td>${t.name}</td>
+        <td class="score">${t.puzzles_solved * 5}</td>
+        <td class="score">${t.eggs_found * 10}</td>
+        <td class="score">${t.bonus_points}</td>
+        <td class="score" style="font-weight:700;">${t.score}</td>
       </tr>
     `).join('');
   }
@@ -889,6 +936,192 @@
   socket.on('teams-updated', () => {
     loadTeams();
     loadBroadcastTeamDropdown();
+  });
+
+  socket.on('new-egg-submission', () => {
+    if (subFilter === 'eggs') loadSubmissions();
+    try { $('#ping-sound').play(); } catch {}
+  });
+
+  socket.on('new-bonus-submission', () => {
+    if (subFilter === 'bonus-subs') loadSubmissions();
+    try { $('#ping-sound').play(); } catch {}
+  });
+
+  socket.on('bonuses-updated', loadAdminBonuses);
+
+  // ── Egg Submissions ──────────────────────────────────────────────────────
+  async function loadEggSubmissions(cont) {
+    const res = await fetch('/api/admin/egg-submissions', { headers: headers() });
+    const eggs = await res.json();
+
+    if (eggs.length === 0) {
+      cont.innerHTML = '<p style="color:var(--text-light);text-align:center;padding:32px;">No egg submissions yet.</p>';
+      return;
+    }
+
+    cont.innerHTML = eggs.map(e => `
+      <div class="sub-card" data-id="${e.id}">
+        <div class="sub-header">
+          <div>
+            <span class="team-label">${e.team_name}</span>
+            <span style="margin:0 6px;color:var(--text-light);">→</span>
+            <span class="puzzle-label">${e.puzzle_title}</span>
+          </div>
+          <span class="status-badge ${e.status}">${e.status}</span>
+        </div>
+        <img src="${e.photo_url}" class="egg-thumb" onclick="window.open('${e.photo_url}','_blank')" alt="Egg photo">
+        <div class="meta" style="margin-top:6px;">by ${e.player_name} · ${new Date(e.created_at).toLocaleString()}</div>
+        ${e.host_reply ? `<div style="margin-top:6px;font-style:italic;color:var(--text-light);">Reply: ${e.host_reply}</div>` : ''}
+        ${e.status === 'pending' ? `
+          <div class="actions">
+            <input type="text" class="reply-input" placeholder="Reply (optional)">
+            <button class="btn btn-sm btn-green egg-review-btn" data-id="${e.id}" data-status="accepted">✓ Accept (+10 pts)</button>
+            <button class="btn btn-sm btn-red egg-review-btn" data-id="${e.id}" data-status="rejected">✗ Reject</button>
+          </div>
+        ` : ''}
+      </div>
+    `).join('');
+
+    cont.querySelectorAll('.egg-review-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.id;
+        const status = btn.dataset.status;
+        const card = btn.closest('.sub-card');
+        const reply = card.querySelector('.reply-input')?.value || '';
+        btn.disabled = true;
+        try {
+          await fetch(`/api/admin/egg-submissions/${id}/review`, {
+            method: 'POST',
+            headers: headers(),
+            body: JSON.stringify({ status, reply })
+          });
+          loadSubmissions();
+        } catch { btn.disabled = false; }
+      });
+    });
+  }
+
+  // ── Bonus Submissions ────────────────────────────────────────────────────
+  async function loadBonusSubmissions(cont) {
+    const res = await fetch('/api/admin/bonus-submissions', { headers: headers() });
+    const subs = await res.json();
+
+    if (subs.length === 0) {
+      cont.innerHTML = '<p style="color:var(--text-light);text-align:center;padding:32px;">No bonus submissions yet.</p>';
+      return;
+    }
+
+    cont.innerHTML = subs.map(s => `
+      <div class="sub-card" data-id="${s.id}">
+        <div class="sub-header">
+          <div>
+            <span class="team-label">${s.team_name}</span>
+            <span style="margin:0 6px;color:var(--text-light);">→</span>
+            <span class="puzzle-label">${s.challenge_title}</span>
+            <span style="font-size:.8rem;color:var(--accent);margin-left:6px;">(${s.points} pts)</span>
+          </div>
+          <span class="status-badge ${s.status}">${s.status}</span>
+        </div>
+        ${s.photo_url ? `<img src="${s.photo_url}" class="egg-thumb" onclick="window.open('${s.photo_url}','_blank')" alt="Bonus photo">` : ''}
+        ${s.message ? `<div class="answer-text">${s.message}</div>` : ''}
+        <div class="meta" style="margin-top:6px;">by ${s.player_name} · ${new Date(s.created_at).toLocaleString()}</div>
+        ${s.host_reply ? `<div style="margin-top:6px;font-style:italic;color:var(--text-light);">Reply: ${s.host_reply}</div>` : ''}
+        ${s.status === 'pending' ? `
+          <div class="actions">
+            <input type="text" class="reply-input" placeholder="Reply (optional)">
+            <button class="btn btn-sm btn-green bonus-review-btn" data-id="${s.id}" data-status="accepted">✓ Accept</button>
+            <button class="btn btn-sm btn-red bonus-review-btn" data-id="${s.id}" data-status="rejected">✗ Reject</button>
+          </div>
+        ` : ''}
+      </div>
+    `).join('');
+
+    cont.querySelectorAll('.bonus-review-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.id;
+        const status = btn.dataset.status;
+        const card = btn.closest('.sub-card');
+        const reply = card.querySelector('.reply-input')?.value || '';
+        btn.disabled = true;
+        try {
+          await fetch(`/api/admin/bonus-submissions/${id}/review`, {
+            method: 'POST',
+            headers: headers(),
+            body: JSON.stringify({ status, reply })
+          });
+          loadSubmissions();
+        } catch { btn.disabled = false; }
+      });
+    });
+  }
+
+  // ── Admin Bonuses ────────────────────────────────────────────────────────
+  async function loadAdminBonuses() {
+    const res = await fetch('/api/admin/bonuses', { headers: headers() });
+    const bonuses = await res.json();
+    const cont = $('#bonuses-list');
+
+    if (bonuses.length === 0) {
+      cont.innerHTML = '<p style="color:var(--text-light);text-align:center;padding:16px;">No bonus challenges yet.</p>';
+      return;
+    }
+
+    cont.innerHTML = bonuses.map(b => `
+      <div class="puzzle-row" data-id="${b.id}">
+        <span class="p-number">★</span>
+        <span class="p-title">${b.title} <span style="font-size:.8rem;color:var(--accent);">(${b.points} pts)</span></span>
+        <label class="toggle">
+          <input type="checkbox" class="bonus-avail-toggle" data-id="${b.id}" ${b.available ? 'checked' : ''}>
+          <span class="slider"></span>
+        </label>
+        <button class="edit-bonus-btn" style="background:none;border:none;color:var(--primary);cursor:pointer;font-family:inherit;font-size:.85rem;font-weight:600;text-decoration:underline;" data-id="${b.id}">Edit</button>
+      </div>
+    `).join('');
+
+    cont.querySelectorAll('.bonus-avail-toggle').forEach(toggle => {
+      toggle.addEventListener('change', async () => {
+        await fetch(`/api/admin/bonuses/${toggle.dataset.id}`, {
+          method: 'PUT',
+          headers: headers(),
+          body: JSON.stringify({ available: toggle.checked })
+        });
+      });
+    });
+
+    cont.querySelectorAll('.edit-bonus-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const b = bonuses.find(x => x.id === parseInt(btn.dataset.id));
+        if (!b) return;
+        const newTitle = prompt('Title:', b.title);
+        if (newTitle === null) return;
+        const newDesc = prompt('Description:', b.description || '');
+        if (newDesc === null) return;
+        const newPts = prompt('Points:', b.points);
+        if (newPts === null) return;
+        fetch(`/api/admin/bonuses/${b.id}`, {
+          method: 'PUT',
+          headers: headers(),
+          body: JSON.stringify({ title: newTitle, description: newDesc, points: parseInt(newPts) || 10 })
+        }).then(() => loadAdminBonuses());
+      });
+    });
+  }
+
+  $('#btn-create-bonus').addEventListener('click', async () => {
+    const title = $('#new-bonus-title').value.trim();
+    if (!title) return;
+    const desc = $('#new-bonus-desc').value.trim();
+    const points = parseInt($('#new-bonus-points').value) || 10;
+    await fetch('/api/admin/bonuses', {
+      method: 'POST',
+      headers: headers(),
+      body: JSON.stringify({ title, description: desc, points, available: false })
+    });
+    $('#new-bonus-title').value = '';
+    $('#new-bonus-desc').value = '';
+    $('#new-bonus-points').value = '10';
+    loadAdminBonuses();
   });
 })();
 </script>
